@@ -1,0 +1,32 @@
+# El servicio entero con una orden:   docker compose up -d --build
+# En local, con la identidad falsa:   docker compose --profile dev up -d --build
+services:
+  api:
+    build: .
+    image: ciudad-${SERVICIO:-ejemplo}:${VERSION:-v1}
+    env_file: .env
+    environment:
+      DB_RUTA: /data/servicio.db
+    volumes: ["datos:/data"]           # SQLite compartido por las réplicas (S7)
+    deploy:
+      replicas: 2                      # al menos dos réplicas detrás del balanceador (S10)
+      resources:
+        limits: {cpus: "0.75", memory: 384M}
+    restart: unless-stopped            # reinicio automático (S11)
+
+  lb:
+    image: nginx:1.27-alpine
+    volumes: ["./nginx.conf:/etc/nginx/nginx.conf:ro"]
+    ports: ["80:80"]                   # lo único publicado
+    depends_on:
+      api: {condition: service_healthy}
+    restart: unless-stopped
+
+  identidad-falsa:                     # solo para desarrollar: docker compose --profile dev up
+    profiles: ["dev"]
+    build: .
+    command: ["python", "dev/identidad_falsa.py"]
+    ports: ["9000:9000"]
+
+volumes:
+  datos:
