@@ -1,49 +1,86 @@
-# Ciudad crítica · plantilla de servicio · PE3 · Sistemas Distribuidos · UDIT
+# P02 · Notificaciones · Ciudad crítica · PE3 · Sistemas Distribuidos · UDIT
 
-Punto de partida para vuestro servicio de la ciudad. **Lo común ya está hecho y probado**; vosotros
-programáis vuestro dominio en `app/dominio.py` siguiendo vuestra ficha y vuestro contrato OpenAPI.
+Enviamos avisos (SMS, correo y push simulados) en nombre de los demás servicios de la ciudad.
+**Aceptamos rápido (202) y entregamos después**, de forma asíncrona y por prioridad: un aviso del 112 o de
+fraude adelanta a miles de avisos normales. Contrato: [`contrato/P02_notificaciones.openapi.yaml`](contrato/P02_notificaciones.openapi.yaml).
 
-## Arrancar en local (5 minutos)
-
-```bash
-cp .env.example .env                 # y poned vuestro SERVICIO y PAREJA
-docker compose --profile dev up -d --build   # 2 réplicas + nginx (puerto 80) + identidad falsa (9000)
-curl localhost/salud/listo
-TOKEN=$(curl -s -XPOST localhost:9000/v1/tokens -H 'content-type: application/json' \
-        -d '{"usuario":"ana","clave":"dev"}' | python -c "import sys,json;print(json.load(sys.stdin)['token'])")
-curl -XPOST localhost/v1/registros -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: k1" \
-     -H 'content-type: application/json' -d '{"texto":"hola","importe_cent":100}'
+```
+ quien nos llama            nginx :80 ──┬── api réplica 1 ─┐
+ (pagos, banco, 112…) ───►              └── api réplica 2 ─┼── SQLite (volumen datos)
+   POST → 202 en_cola                       trabajador ────┘   notificaciones · buzón · outbox
+                                            (entrega por prioridad, copias, analítica, alerta)
 ```
 
-Sin Docker: `pip install -r requirements.txt`, `python dev/identidad_falsa.py` y
-`DB_RUTA=./datos.db uvicorn app.main:app --port 8000`.
+## Arrancar
 
-Pruebas: `python -m pytest -q` (también en GitHub Actions en cada push).
+Con Docker (igual que en la máquina de la ciudad):
 
-## Qué hay
+```bash
+cp .env.example .env
+docker compose --profile dev up -d --build      # nginx :80 + 2 réplicas + trabajador + identidad falsa :9000
+python -m pruebas.humo                           # prueba de humo a través de nginx
+```
 
-| Fichero | Qué hace | Sesión |
+Sin Docker (Windows, PowerShell):
+
+```powershell
+python -m venv .venv; .venv\Scripts\Activate.ps1; pip install -r requirements.txt
+python -m pytest -q                  # 43 pruebas unitarias y de contrato
+python -m pruebas.conformidad        # 40 comprobaciones contra procesos reales (2 réplicas, trabajador, identidad)
+python -m pruebas.caos 2000          # prueba de caos propia: kill -9 durante la carga + invariantes
+python -m pruebas.escalones 10       # carga por escalones: dónde está el techo
+```
+
+Panel en vivo: `http://localhost/panel` · estado de la cola: `/metricas/cola` · métricas RED: `/metricas`.
+
+## Endpoints
+
+| Ruta | Quién | Qué |
 |---|---|---|
-| `app/main.py` | Contrato común: `/salud/vivo`, `/salud/listo`, `/info`, `/metricas`, `/v1/auditoria`, `/v1/eventos`. **No se toca.** | S7, S11 |
-| `app/dominio.py` | **Lo vuestro.** Trae un ejemplo con todas las piezas: sustituidlo | — |
-| `app/comun/auth.py` | Tokens RS256 verificados en local con JWKS en caché (si Identidad cae, seguís) | S2 |
-| `app/comun/idempotencia.py` | Idempotency-Key en la misma transacción que el efecto | S7 |
-| `app/comun/cliente.py` | Llamadas a otros servicios: plazo, reintentos con jitter, cortacircuitos | S2, S10 |
-| `app/comun/eventos.py` | Outbox: eventos que no se pierden aunque el destino esté caído | S8 |
-| `app/comun/proteccion.py` | Id de petición, métricas RED, límite por cliente (429), cuerpo máximo (413) | S10, R4 |
-| `app/comun/db.py` | SQLite compartido por las réplicas, WAL y BEGIN IMMEDIATE | S7, S9 |
-| `compose.yaml`, `nginx.conf`, `Dockerfile` | 2 réplicas, balanceador con límites, salud y reinicio | S10, S11 |
-| `dev/identidad_falsa.py` | Identidad de mentira para no depender de la pareja 1 al desarrollar | — |
-| `.github/workflows/ci.yml` | Pruebas y build en cada push | R5 |
-| `EVIDENCIAS.md` | Hito → commit → prueba → captura. Se rellena durante el proyecto | — |
+| `POST /v1/notificaciones` | rol servicio (o inspector) | `{destinatario, canal, texto, prioridad}` → **202** `{id, estado: en_cola}`. Exige `Idempotency-Key` |
+| `GET /v1/notificaciones/{id}` | el emisor (o inspector) | estado (`en_cola`, `enviada`, `fallida`), intentos, motivo |
+| `GET /v1/buzon/{usuario}?limite=` | el propio usuario (o inspector) | lo entregado (simula su móvil), 50 por defecto, máximo 100 |
+| `GET /v1/analitica` | inspector | lote MapReduce (S12): por emisor y prioridad, totales y espera p50/p99 |
+| `GET /metricas/cola` · `GET /panel` | cualquiera | cola, alerta y panel (R4) |
+| contrato común | — | `/salud/vivo`, `/salud/listo`, `/info`, `/metricas`, `/v1/auditoria`, `/v1/eventos` (plantilla) |
+
+**Prioridad:** `alta` (y `urgente`, `critica`, `112`, `fraude`) > `normal` (y cualquier otro texto) > `baja`.
+**Canal:** `sms`, `correo`/`email`, `push`. Otro canal se acepta (202), pero acaba en `fallida`, sin reintentos.
+**Eventos que consumimos:** `sesion.sospechosa` y `incidente.asignado` (prioridad alta), `pago.rechazado` y
+`declaracion.resuelta` (normal). **Publicamos** `notificacion.enviada` y `notificacion.fallida` al servicio emisor,
+si está en `ciudad.json`.
+
+## Invariantes (lo que mira el inspector en `/v1/auditoria`)
+
+1. `aceptadas = entregadas + fallidas + en_cola`.
+2. Cada aviso, **como mucho una vez** en el buzón: `en_buzon == entregadas` (y `PRIMARY KEY` en el buzón).
+3. Las altas se entregan **antes** que las normales aunque haya cola (`ORDER BY peso DESC, creado`).
+
+## Qué es nuestro y qué es de la plantilla
+
+| Fichero | Qué | Hito |
+|---|---|---|
+| `app/dominio.py` | endpoints, esquema, eventos, auditoría, estado de la cola, panel | S3/S4/S7, R4 |
+| `app/trabajador.py` | proceso aparte que vacía la cola por prioridad, una vez, con reintentos | S5/S6, S8, S10 |
+| `app/analitica.py` | MapReduce por emisor y prioridad, escritura atómica | S12 |
+| `app/copias.py` | copias en caliente de SQLite y restauración | S9 |
+| `app/comun/db.py` | **cambiado:** conexión por hilo y cola de escritores (ver ADR-03) | S5, S7 |
+| `app/config.py` | **cambiado:** una variable vacía no tapa `ciudad.json` | S11 |
+| `compose.yaml`, `Dockerfile`, `nginx.conf` | trabajador, volumen de copias, errores de nginx en JSON | S10, S11 |
+| `tests/`, `pruebas/` | pruebas unitarias, arnés con procesos reales, caos, carga, conformidad, humo | R5 |
+| `docs/` | decisiones de diseño (ADR) | — |
+| resto de `app/comun/`, `app/main.py` | de la plantilla, sin tocar | — |
 
 ## Desplegar en la máquina de la ciudad
 
-El profesor os da una máquina, su IP y vuestro `ciudad.json` (dónde está cada servicio). Entrad por SSH
-con vuestra clave, clonad el repositorio, copiad `ciudad.json` y vuestro `.env` (con `CIUDAD_JSON=/app/ciudad.json`
-montado como volumen o las `URL_*` sueltas) y `docker compose up -d --build`.
+```bash
+ssh pareja@IP
+git clone <repo> && cd <repo>
+cp .env.example .env            # SERVICIO_CLAVE=<la del profesor>, CIUDAD_JSON=/ciudad/ciudad.json, IDENTIDAD_URL vacía
+cp /ruta/ciudad.json ciudad/ciudad.json
+docker compose up -d --build    # SIN --profile dev
+docker compose ps               # api ×2, trabajador y lb «healthy»
+```
 
-## Para subir nota (opcionales)
-
-PostgreSQL en lugar de SQLite · límite de peticiones compartido entre réplicas (Redis) · OpenTelemetry y
-trazas · despliegue sin cortes (actualización rodante) · Kubernetes.
+Nunca `docker compose down -v` (borra los datos). Restaurar una copia: `docker compose stop api trabajador`,
+`docker compose run --rm trabajador python -m app.copias restaurar /copias/<fichero>`, `docker compose up -d`.
