@@ -11,7 +11,8 @@ LIMITE_RPS = float(os.environ.get("LIMITE_RPS", "20"))       # peticiones por se
 # Dónde está cada servicio de la ciudad. En AWS lo da el profesor (ciudad.json); en local, la identidad falsa.
 _CIUDAD = os.environ.get("CIUDAD_JSON", "")
 CIUDAD = json.loads(open(_CIUDAD).read()) if _CIUDAD and os.path.exists(_CIUDAD) else {}
-IDENTIDAD_URL = os.environ.get("IDENTIDAD_URL", CIUDAD.get("identidad", "http://localhost:9000"))
+# P02: «or» en vez de valor por defecto: una línea «IDENTIDAD_URL=» vacía en .env no debe tapar ciudad.json
+IDENTIDAD_URL = os.environ.get("IDENTIDAD_URL") or CIUDAD.get("identidad") or "http://localhost:9000"
 
 # Cuenta de servicio con la que este servicio pide tokens para llamar a otros
 SERVICIO_USUARIO = os.environ.get("SERVICIO_USUARIO", f"servicio-{SERVICIO}")
@@ -20,4 +21,4 @@ SERVICIO_CLAVE = os.environ.get("SERVICIO_CLAVE", "dev")
 
 def url_de(servicio: str) -> str:
     """URL base de otro servicio: variable URL_<SERVICIO> o ciudad.json."""
-    return os.environ.get("URL_" + servicio.upper().replace("-", "_"), CIUDAD.get(servicio, ""))
+    return os.environ.get("URL_" + servicio.upper().replace("-", "_")) or CIUDAD.get(servicio, "")
