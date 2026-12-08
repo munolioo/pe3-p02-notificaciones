@@ -1,5 +1,6 @@
 """Pruebas sin red: firmamos tokens con una clave de prueba y la metemos en la caché de JWKS."""
 import os
+import uuid
 import tempfile
 import time
 
@@ -31,3 +32,28 @@ def cab(sub="ana", rol="ciudadano", **extra):
 def cli():
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture(autouse=True)
+def _sin_limite():
+    """Cada prueba empieza con la cubeta del 429 vacía (las pruebas no son un cliente abusón)."""
+    from app.comun.proteccion import CUBETA
+    CUBETA.fichas.clear()
+    yield
+
+
+@pytest.fixture
+def cola_vacia(cli):
+    """Base de datos de dominio vacía: para pruebas que miran el orden o los totales de la cola."""
+    from app.comun import db
+    with db.transaccion() as c:
+        c.execute("DELETE FROM buzon")
+        c.execute("DELETE FROM notificaciones")
+        c.execute("DELETE FROM outbox")
+    yield
+
+
+def post_aviso(cli, sub="servicio-banco", clave=None, **campos):
+    cuerpo = {"destinatario": "ana", "canal": "sms", "texto": "hola", "prioridad": "normal"} | campos
+    return cli.post("/v1/notificaciones", json=cuerpo,
+                    headers=cab(sub, "servicio", **{"Idempotency-Key": clave or uuid.uuid4().hex}))

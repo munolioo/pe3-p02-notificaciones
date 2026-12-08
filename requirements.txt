@@ -1,5 +1,9 @@
-fastapi>=0.115
-uvicorn[standard]>=0.32
-httpx>=0.27
-pyjwt[crypto]>=2.9
-pytest==8.*
+# Versiones fijadas: las mismas con las que pasan las pruebas (pip freeze, 8 dic 2026)
+fastapi==0.165.2
+starlette==1.10.0
+pydantic==2.14.4
+uvicorn[standard]==0.56.0
+httpx==0.29.0
+pyjwt[crypto]==2.15.1
+pytest==8.4.2
+pyyaml==6.0.4
