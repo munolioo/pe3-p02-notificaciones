@@ -3,3 +3,8 @@
 **/__pycache__
 *.db
 tests
+.venv
+pruebas
+docs
+copias
+*.log
