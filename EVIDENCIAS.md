@@ -15,7 +15,7 @@ Las pruebas se ejecutan con `python -m pytest -q` (unitarias) y `python -m prueb
 | Arranque con una orden, salud y reinicio | S11 | `docker compose up -d --build`: api ×2, trabajador (healthcheck por latido), lb; `restart: unless-stopped`; CI levanta el compose y pasa la prueba de humo | `hito-P02-despliegue` | `.github/workflows/ci.yml` (job `docker`), `pruebas/humo.py` | pendiente: `docker compose ps` en la máquina |
 | Analítica o cómputo por lotes | S12 | MapReduce por emisor y prioridad (combinador, partición crc32, p99 no combinable, escritura atómica) cada 5 min → `GET /v1/analitica` | `hito-P02-analitica` | `tests/test_eventos_analitica_copias.py::test_analitica_mapreduce`, `::test_mapreduce_combinador_y_particiones_dan_lo_mismo` | pendiente |
 | Métricas, registros y alertas | R4 | RED en `/metricas` (plantilla), registros JSON con id de petición, `/metricas/cola` y `/panel`; alerta «ALERTA cola» si cola > 1.000, alta esperando > 10 s o trabajador sin latido | `hito-P02-observabilidad` | `tests/test_notificaciones.py::test_alerta_espera_alta`, `::test_metricas_cola_y_panel` | pendiente: panel durante el ataque |
-| CI en verde y prueba de caos propia | R5 | CI: pytest + conformidad + caos (800 avisos) + `nginx -t` + compose + humo. Caos propio: `kill -9` a réplicas, trabajador y receptor durante 2.000 avisos; 10/10 invariantes | `hito-P02-caos` | `pruebas/caos.py`, `.github/workflows/ci.yml` | pendiente: insignia de Actions |
+| CI en verde y prueba de caos propia | R5 | CI: pytest + conformidad + caos (800 avisos) + simulación del ensayo + `nginx -t` + compose + humo. Caos propio: `kill -9` a réplicas, trabajador y receptor durante 2.000 avisos; 10/10 invariantes | `hito-P02-caos` | `pruebas/caos.py`, `.github/workflows/ci.yml` | pendiente: insignia de Actions |
 
 ## Cifras del laboratorio (portátil Windows, sin Docker; la buena será la de la máquina)
 
@@ -26,6 +26,12 @@ Las pruebas se ejecutan con `python -m pytest -q` (unitarias) y `python -m prueb
   (p99 de 3 s en el cliente, ~0,5 s en el servidor): esa parte no es representativa.
 - El trabajador solo: ~18.000 avisos entregados por segundo.
 - Hallazgo: con la plantilla tal cual, el POST llegaba a 5 s de p99 con 32 clientes → ADR-03.
+
+## Simulación del ensayo (10 de diciembre, en local)
+
+`python -m pruebas.ensayo`: 18/18 dos veces seguidas. Encontró 13 problemas reales antes del ensayo
+(500 con eventos mal formados, 401 a todo si `ciudad.json` tiene otra forma o si una réplica arranca con
+Identidad caída, outbox a 20 eventos/s, POST 500 con SQLite antigua…). Detalle y arreglos: `docs/ADR-04-hallazgos-ensayo.md`.
 
 ## Ensayo del 11 de diciembre
 

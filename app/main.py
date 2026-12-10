@@ -1,4 +1,5 @@
-"""Servicio de la ciudad. Lo común (salud, info, métricas, auditoría, eventos) está aquí y NO se toca;
+"""Servicio de la ciudad. Lo común (salud, info, métricas, auditoría, eventos) está aquí y NO se toca
+(P02: salvo dos arreglos marcados con «P02», encontrados con pruebas de entradas incorrectas);
 lo vuestro va en app/dominio.py (sustituid el ejemplo por los endpoints de vuestra ficha)."""
 import logging
 from contextlib import asynccontextmanager
@@ -6,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import config, dominio
 from app.comun import auth, cliente, db, eventos, registro
@@ -28,9 +30,12 @@ app = FastAPI(title=f"{config.SERVICIO} · {config.PAREJA}", version=config.VERS
 app.add_middleware(Proteccion)
 
 
-@app.exception_handler(HTTPException)
-async def _http(request: Request, e: HTTPException):
-    cuerpo = e.detail if isinstance(e.detail, dict) else {"error": "error", "detalle": str(e.detail)}
+# P02: StarletteHTTPException (la clase madre) para que también 404 de ruta inexistente y 405 salgan como
+# {error, detalle}; con HTTPException de FastAPI salían como {"detail": ...}, fuera del contrato común.
+@app.exception_handler(StarletteHTTPException)
+async def _http(request: Request, e: StarletteHTTPException):
+    nombres = {404: "no_existe", 405: "metodo_no_permitido"}
+    cuerpo = e.detail if isinstance(e.detail, dict) else {"error": nombres.get(e.status_code, "error"), "detalle": str(e.detail)}
     return JSONResponse(cuerpo, status_code=e.status_code, headers=getattr(e, "headers", None))
 
 
@@ -53,12 +58,14 @@ async def _otro(request: Request, e: Exception):
 
 # ───────────── contrato común (no se toca)
 @app.get("/salud/vivo")
-def vivo():
+async def vivo():
     return {"estado": "vivo"}
 
 
+# P02: «async def» para que la sonda NO haga cola detrás de los POST en el grupo de hilos (con 30 clientes
+# veía un p99 de 2 s). Un SELECT 1 en SQLite (WAL) no espera a nadie, así que no bloquea el bucle.
 @app.get("/salud/listo")
-def listo():
+async def listo():
     try:
         with db.lectura() as c:
             c.execute("SELECT 1").fetchone()
@@ -89,6 +96,12 @@ def recibir_evento(evento: dict, u: dict = Depends(auth.con_rol("servicio", "ins
     for campo in ("id", "tipo", "origen", "datos"):
         if campo not in evento:
             raise HTTPException(400, {"error": "evento_no_valido", "detalle": f"falta {campo}"})
+    # P02: tipos y tamaños (antes, un id o tipo lista/objeto daba 500 y un id null no se deduplicaba)
+    for campo in ("id", "tipo", "origen"):
+        if not isinstance(evento[campo], str) or not 1 <= len(evento[campo]) <= 200:
+            raise HTTPException(400, {"error": "evento_no_valido", "detalle": f"{campo}: texto de 1 a 200 caracteres"})
+    if not isinstance(evento["datos"], dict):
+        raise HTTPException(400, {"error": "evento_no_valido", "detalle": "datos: tiene que ser un objeto"})
     with db.transaccion() as c:
         if not eventos.registrar_recibido(c, evento):
             return {"estado": "repetido"}          # ya procesado: 200 sin repetir el efecto

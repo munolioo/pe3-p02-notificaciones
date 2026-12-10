@@ -127,6 +127,7 @@ def _parada(*_):
 def bucle():
     registro.configurar()
     db.crear_esquema(dominio.ESQUEMA)
+    eventos.arrancar_envio(forzar=True)     # el outbox lo envía este proceso (las réplicas tienen ENVIO_EVENTOS=0)
     signal.signal(signal.SIGTERM, _parada)
     signal.signal(signal.SIGINT, _parada)
     log.info("trabajador arrancado", extra={"extra_json": {"lote": LOTE, "fallo_pct": FALLO_PCT}})

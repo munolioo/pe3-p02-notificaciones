@@ -25,10 +25,11 @@ Sin Docker (Windows, PowerShell):
 
 ```powershell
 python -m venv .venv; .venv\Scripts\Activate.ps1; pip install -r requirements.txt
-python -m pytest -q                  # 43 pruebas unitarias y de contrato
+python -m pytest -q                  # 71 pruebas unitarias, de contrato y de entradas incorrectas
 python -m pruebas.conformidad        # 40 comprobaciones contra procesos reales (2 réplicas, trabajador, identidad)
 python -m pruebas.caos 2000          # prueba de caos propia: kill -9 durante la carga + invariantes
 python -m pruebas.escalones 10       # carga por escalones: dónde está el techo
+python -m pruebas.ensayo             # simulación del ensayo: latencia, Identidad caída, kid inventados, volumen…
 ```
 
 Panel en vivo: `http://localhost/panel` · estado de la cola: `/metricas/cola` · métricas RED: `/metricas`.
@@ -64,12 +65,13 @@ si está en `ciudad.json`.
 | `app/trabajador.py` | proceso aparte que vacía la cola por prioridad, una vez, con reintentos | S5/S6, S8, S10 |
 | `app/analitica.py` | MapReduce por emisor y prioridad, escritura atómica | S12 |
 | `app/copias.py` | copias en caliente de SQLite y restauración | S9 |
-| `app/comun/db.py` | **cambiado:** conexión por hilo y cola de escritores (ver ADR-03) | S5, S7 |
-| `app/config.py` | **cambiado:** una variable vacía no tapa `ciudad.json` | S11 |
+| `app/comun/db.py` | **cambiado:** conexión por hilo y cola de escritores (ADR-03) | S5, S7 |
+| `app/config.py` | **cambiado:** lectura flexible de `ciudad.json` y variables vacías (ADR-04) | S11 |
+| `app/main.py`, `app/comun/auth.py`, `cliente.py`, `eventos.py` | **cambiados** tras la simulación del ensayo (ADR-04), marcados con «P02» | S2, S8, S10 |
 | `compose.yaml`, `Dockerfile`, `nginx.conf` | trabajador, volumen de copias, errores de nginx en JSON | S10, S11 |
 | `tests/`, `pruebas/` | pruebas unitarias, arnés con procesos reales, caos, carga, conformidad, humo | R5 |
 | `docs/` | decisiones de diseño (ADR) | — |
-| resto de `app/comun/`, `app/main.py` | de la plantilla, sin tocar | — |
+| `app/comun/idempotencia.py`, `proteccion.py`, `registro.py` | de la plantilla, sin tocar | — |
 
 ## Desplegar en la máquina de la ciudad
 

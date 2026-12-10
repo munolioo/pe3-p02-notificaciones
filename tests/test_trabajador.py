@@ -75,7 +75,7 @@ def test_buzon_rechaza_duplicado_por_esquema(cli, cola_vacia):
     trabajador.una_vuelta()
     with pytest.raises(sqlite3.IntegrityError):
         with db.transaccion() as c:
-            c.execute("INSERT INTO buzon (notificacion_id, usuario) VALUES (?, 'ana')", (nid,))
+            c.execute("INSERT INTO buzon (notificacion_id, usuario, entregado) VALUES (?, 'ana', 0)", (nid,))
 
 
 def test_muerte_a_mitad_de_lote_no_entrega_nada(cli, cola_vacia, monkeypatch):

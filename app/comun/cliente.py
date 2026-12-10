@@ -11,6 +11,11 @@ import httpx
 from app import config
 from app.comun.registro import id_peticion
 
+# P02: UN cliente HTTP compartido (seguro entre hilos) con conexiones reutilizadas. httpx.request() crea un
+# cliente nuevo en cada llamada (carga los certificados TLS y abre otra conexión): el outbox no pasaba de
+# ~10 eventos/s y, con miles de avisos, se quedaban miles de eventos pendientes (pruebas/ensayo.py).
+_http = httpx.Client(limits=httpx.Limits(max_connections=64, max_keepalive_connections=16))
+
 _token = {"valor": None, "hasta": 0.0}
 _cerrojo = threading.Lock()
 
@@ -19,7 +24,7 @@ def token_servicio() -> str:
     with _cerrojo:
         if _token["valor"] and time.time() < _token["hasta"] - 60:
             return _token["valor"]
-        r = httpx.post(f"{config.IDENTIDAD_URL}/v1/tokens", timeout=2,
+        r = _http.post(f"{config.IDENTIDAD_URL}/v1/tokens", timeout=2,
                        json={"usuario": config.SERVICIO_USUARIO, "clave": config.SERVICIO_CLAVE})
         r.raise_for_status()
         d = r.json()
@@ -83,7 +88,7 @@ def llamar(servicio: str, metodo: str, ruta: str, json=None, clave: str | None =
     for n in range(intentos):
         cc.permitir()
         try:
-            r = httpx.request(metodo, base + ruta, json=json, headers=cab, timeout=plazo)
+            r = _http.request(metodo, base + ruta, json=json, headers=cab, timeout=plazo)
             if r.status_code >= 500 or r.status_code == 429:
                 raise httpx.HTTPStatusError("servidor", request=r.request, response=r)
             cc.exito()

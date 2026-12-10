@@ -46,7 +46,6 @@ def test_eventos_raros_no_rompen(cli, cola_vacia):
              evento("pago.rechazado", {"importe_cent": 5}),                 # sin destinatario
              evento("pago.rechazado", {"pagador": ""}),
              evento("pago.rechazado", {"pagador": {"no": "es texto"}}),
-             evento("sesion.sospechosa", "no es un objeto"),
              evento("pago.rechazado", {"pagador": "x" * 500, "texto": "y" * 900})]
     for ev in raros:
         assert cli.post("/v1/eventos", json=ev, headers=SERV).status_code == 200

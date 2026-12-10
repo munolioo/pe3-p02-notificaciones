@@ -1,0 +1,116 @@
+"""Entradas incorrectas «como el profesor» (reglas de juego, punto 4): nunca un 500, siempre {error, detalle}."""
+import uuid
+
+import jwt
+import pytest
+
+from tests.conftest import CLAVE, cab
+
+SERV = cab("servicio-x", "servicio")
+
+
+def es_error(r, codigo):
+    return r.status_code == codigo and {"error", "detalle"} <= r.json().keys()
+
+
+@pytest.mark.parametrize("ev", [
+    {"id": [1], "tipo": "x", "origen": "o", "datos": {}},
+    {"id": "a", "tipo": ["x"], "origen": "o", "datos": {}},
+    {"id": "a", "tipo": {"a": 1}, "origen": "o", "datos": {}},
+    {"id": None, "tipo": "x", "origen": "o", "datos": {}},
+    {"id": "", "tipo": "x", "origen": "o", "datos": {}},
+    {"id": "x" * 201, "tipo": "x", "origen": "o", "datos": {}},
+    {"id": 5, "tipo": "x", "origen": "o", "datos": {}},
+    {"id": "a", "tipo": "x", "origen": None, "datos": {}},
+    {"id": "a", "tipo": "x", "origen": "o", "datos": "texto"},
+    {"id": "a", "tipo": "x", "origen": "o", "datos": [1]},
+])
+def test_evento_mal_formado_400(cli, ev):
+    assert es_error(cli.post("/v1/eventos", json=ev, headers=SERV), 400)
+
+
+def test_evento_json_anidado_no_rompe(cli):
+    profundo = b"[" * 5000 + b"]" * 5000
+    r = cli.post("/v1/eventos", content=b'{"id":"prof' + uuid.uuid4().hex.encode() + b'","tipo":"t","origen":"o","datos":{"a":' + profundo + b"}}",
+                 headers=SERV | {"content-type": "application/json"})
+    assert r.status_code in (200, 400)
+
+
+def test_404_y_405_con_formato_del_contrato(cli):
+    assert es_error(cli.get("/no/existe"), 404)
+    assert es_error(cli.get("/v1/notificaciones", headers=SERV), 405)
+    assert es_error(cli.put("/v1/notificaciones", headers=SERV, json={}), 405)
+
+
+@pytest.mark.parametrize("cuerpo,ctype", [
+    (b"null", "application/json"), (b"[]", "application/json"), (b"5", "application/json"),
+    (b'{"destinatario":"a","canal":"sms","texto":"t","prioridad":"alta"}', "text/plain"),
+    (b"", "application/json"), (b"\xff\xfe basura", "application/json"),
+])
+def test_post_cuerpos_raros_400(cli, cuerpo, ctype):
+    r = cli.post("/v1/notificaciones", content=cuerpo,
+                 headers=cab("servicio-x", "servicio", **{"Idempotency-Key": uuid.uuid4().hex, "content-type": ctype}))
+    assert es_error(r, 400), r.text
+
+
+def test_texto_raro_se_guarda_tal_cual(cli):
+    raro = "x\'); DROP TABLE buzon;-- 🚑 ñ \u0000"
+    r = cli.post("/v1/notificaciones", json={"destinatario": "ana", "canal": "sms", "texto": raro, "prioridad": "alta"},
+                 headers=cab("servicio-x", "servicio", **{"Idempotency-Key": uuid.uuid4().hex}))
+    assert r.status_code == 202
+    e = cli.get(f"/v1/notificaciones/{r.json()['id']}", headers=cab("prof", "inspector"))
+    assert e.status_code == 200
+
+
+@pytest.mark.parametrize("claims", [
+    {"sub": "x", "rol": "inspector"},                       # sin exp
+    {"rol": "inspector", "exp": 2**31},                     # sin sub
+    {"sub": 123, "rol": "inspector", "exp": 2**31},         # sub no es texto
+])
+def test_tokens_incompletos_401(cli, claims):
+    t = jwt.encode(claims, CLAVE, algorithm="RS256", headers={"kid": "test"})
+    assert es_error(cli.get("/v1/auditoria", headers={"Authorization": f"Bearer {t}"}), 401)
+
+
+def test_rol_raro_403(cli):
+    t = jwt.encode({"sub": "x", "rol": ["inspector"], "exp": 2**31}, CLAVE, algorithm="RS256", headers={"kid": "test"})
+    assert es_error(cli.get("/v1/auditoria", headers={"Authorization": f"Bearer {t}"}), 403)
+
+
+def test_kid_inventado_no_martillea_a_identidad(cli, monkeypatch):
+    """Cada kid desconocido pedía las claves a Identidad. Ahora, como mucho una vez cada 10 s."""
+    from app.comun import auth
+    llamadas = []
+    monkeypatch.setattr(auth, "_get", lambda *a, **k: llamadas.append(1) or (_ for _ in ()).throw(OSError("caida")))
+    monkeypatch.setitem(auth._cache, "forzado", 0.0)
+    for i in range(30):
+        t = jwt.encode({"sub": "x", "rol": "inspector", "exp": 2**31}, CLAVE, algorithm="RS256", headers={"kid": f"falso{i}"})
+        assert cli.get("/v1/auditoria", headers={"Authorization": f"Bearer {t}"}).status_code == 401
+    assert len(llamadas) <= 1
+    # y los tokens buenos siguen funcionando
+    assert cli.get("/v1/auditoria", headers=cab("prof", "inspector")).status_code == 200
+
+
+def test_arranque_en_frio_con_identidad_caida_usa_la_copia(tmp_path, monkeypatch):
+    from app.comun import auth
+    monkeypatch.setattr(auth, "COPIA_JWKS", str(tmp_path / "jwks.json"))
+    pub = jwt.algorithms.RSAAlgorithm.to_jwk(CLAVE.public_key(), as_dict=True) | {"kid": "frio"}
+    auth._guardar_copia({"keys": [pub]})
+    monkeypatch.setattr(auth, "_cache", {"claves": {}, "hasta": 0.0, "forzado": 0.0, "refrescando": False})
+    monkeypatch.setattr(auth, "_get", lambda *a, **k: (_ for _ in ()).throw(OSError("Identidad caída")))
+    t = jwt.encode({"sub": "x", "rol": "inspector", "exp": 2**31}, CLAVE, algorithm="RS256", headers={"kid": "frio"})
+    assert auth.verificar(t)["sub"] == "x"
+
+
+def test_cache_caducada_no_bloquea(cli, monkeypatch):
+    """Con la caché caducada e Identidad lenta, la petición NO espera a Identidad: usa las claves que hay."""
+    import time
+    from app.comun import auth
+    lento = lambda *a, **k: (time.sleep(1.5), (_ for _ in ()).throw(OSError("lenta")))[1]
+    monkeypatch.setattr(auth, "_get", lento)
+    monkeypatch.setitem(auth._cache, "hasta", 0.0)
+    t = time.perf_counter()
+    assert cli.get("/v1/auditoria", headers=cab("prof", "inspector")).status_code == 200
+    assert time.perf_counter() - t < 0.5
+    time.sleep(1.7)                          # deja terminar el refresco de fondo
+    assert auth._cache["refrescando"] is False and auth._cache["hasta"] > time.time()

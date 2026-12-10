@@ -41,18 +41,21 @@ UMBRAL_COLA = int(os.environ.get("ALERTA_COLA", "1000"))
 UMBRAL_ESPERA_ALTA = float(os.environ.get("ALERTA_ESPERA_ALTA_S", "10"))
 LATIDO = os.environ.get("LATIDO", os.path.join(os.path.dirname(config.DB_RUTA) or ".", "latido_trabajador"))
 
+# Las horas se ponen desde Python (time.time()), NO con DEFAULT unixepoch('subsec'): ese modificador es de
+# SQLite 3.42+ y con una SQLite anterior (Debian bookworm trae la 3.40) devuelve NULL → el INSERT fallaría.
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS notificaciones (
   id TEXT PRIMARY KEY, emisor TEXT NOT NULL, destinatario TEXT NOT NULL, canal TEXT NOT NULL,
   texto TEXT NOT NULL, prioridad TEXT NOT NULL, peso INTEGER NOT NULL,
   estado TEXT NOT NULL DEFAULT 'en_cola' CHECK (estado IN ('en_cola', 'enviada', 'fallida')),
   intentos INTEGER NOT NULL DEFAULT 0, proximo REAL NOT NULL DEFAULT 0, motivo TEXT,
-  origen_evento TEXT, creado REAL NOT NULL DEFAULT (unixepoch('subsec')), entregado REAL);
+  origen_evento TEXT, creado REAL NOT NULL, entregado REAL);
 CREATE INDEX IF NOT EXISTS ix_cola ON notificaciones (estado, peso DESC, creado);
+CREATE INDEX IF NOT EXISTS ix_entregado ON notificaciones (estado, entregado);
 CREATE TABLE IF NOT EXISTS buzon (
   notificacion_id TEXT PRIMARY KEY REFERENCES notificaciones(id),
   usuario TEXT NOT NULL, canal TEXT, texto TEXT, prioridad TEXT, emisor TEXT,
-  entregado REAL NOT NULL DEFAULT (unixepoch('subsec')));
+  entregado REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_buzon_usuario ON buzon (usuario, entregado);
 CREATE TABLE IF NOT EXISTS analitica (
   emisor TEXT, prioridad TEXT, total INTEGER, enviadas INTEGER, fallidas INTEGER, en_cola INTEGER,
@@ -68,9 +71,9 @@ def encolar(c, emisor: str, destinatario: str, canal: str, texto: str, prioridad
             origen_evento: str | None = None) -> str:
     """El efecto del POST (y de los eventos): un único INSERT. Rápido aunque haya miles en cola."""
     nid = uuid.uuid4().hex
-    c.execute("INSERT INTO notificaciones (id, emisor, destinatario, canal, texto, prioridad, peso, origen_evento)"
-              " VALUES (?,?,?,?,?,?,?,?)",
-              (nid, emisor, destinatario, canal, texto, prioridad, peso_de(prioridad), origen_evento))
+    c.execute("INSERT INTO notificaciones (id, emisor, destinatario, canal, texto, prioridad, peso, origen_evento, creado)"
+              " VALUES (?,?,?,?,?,?,?,?,?)",
+              (nid, emisor, destinatario, canal, texto, prioridad, peso_de(prioridad), origen_evento, time.time()))
     return nid
 
 

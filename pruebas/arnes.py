@@ -33,7 +33,7 @@ class Ciudad:
             "URL_BANCO": f"http://127.0.0.1:{PUERTOS['receptor']}",
             "RECEPTOR_DB": str(self.dir / "receptor.db"),
             "SERVICIO_USUARIO": "servicio-notificaciones", "SERVICIO_CLAVE": "dev",
-            "PYTHONUNBUFFERED": "1",
+            "PYTHONUNBUFFERED": "1", "ENVIO_EVENTOS": "0",
         } | {k: str(v) for k, v in entorno.items()}
         self.procs: dict[str, subprocess.Popen] = {}
 
