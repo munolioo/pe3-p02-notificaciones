@@ -1,7 +1,8 @@
 """Servicio de la ciudad. Lo común (salud, info, métricas, auditoría, eventos) está aquí y NO se toca
-(P02: salvo dos arreglos marcados con «P02», encontrados con pruebas de entradas incorrectas);
+(P02: salvo tres arreglos marcados con «P02», explicados en docs/ADR-04-hallazgos-ensayo.md);
 lo vuestro va en app/dominio.py (sustituid el ejemplo por los endpoints de vuestra ficha)."""
 import logging
+from datetime import datetime
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -68,7 +69,7 @@ async def vivo():
 async def listo():
     try:
         with db.lectura() as c:
-            c.execute("SELECT COUNT(*) FROM turnos").fetchone()     # P02: lee el fichero de verdad (SELECT 1 no)
+            c.execute("SELECT 1").fetchone()
     except Exception as e:
         raise HTTPException(503, {"error": "no_listo", "detalle": f"base de datos: {e}"}, headers={"Retry-After": "5"})
     return {"estado": "listo", "dependencias": {d: cliente.circuito(d).estado for d in dominio.DEPENDENCIAS}}
@@ -100,6 +101,10 @@ def recibir_evento(evento: dict, u: dict = Depends(auth.con_rol("servicio", "ins
     for campo in ("id", "tipo", "origen"):
         if not isinstance(evento[campo], str) or not 1 <= len(evento[campo]) <= 200:
             raise HTTPException(400, {"error": "evento_no_valido", "detalle": f"{campo}: texto de 1 a 200 caracteres"})
+    try:                                          # P02: «fecha» es obligatoria en el contrato (date-time)
+        datetime.fromisoformat(str(evento.get("fecha", "")).replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(400, {"error": "evento_no_valido", "detalle": "fecha: falta o no es ISO 8601"})
     if not isinstance(evento["datos"], dict):
         raise HTTPException(400, {"error": "evento_no_valido", "detalle": "datos: tiene que ser un objeto"})
     with db.transaccion() as c:

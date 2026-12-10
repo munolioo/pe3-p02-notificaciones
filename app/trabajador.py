@@ -54,10 +54,16 @@ def espera_reintento(intentos: int, peso: int) -> float:
     return min(30.0, base * 2 ** (intentos - 1)) * random.uniform(0.8, 1.2)
 
 
+# P02: ninguna ficha consume notificacion.enviada/fallida. Solo se mandan a los servicios de esta lista
+# (los que lo hayan pedido), separados por comas. Vacía = no se manda nada. Así un aluvión de avisos no
+# se convierte en un aluvión de eventos hacia otros grupos (p. ej. Identidad).
+AVISAR_A = {s.strip() for s in os.environ.get("EVENTOS_NOTIFICACION_A", "").split(",") if s.strip()}
+
+
 def destino_evento(emisor: str) -> str | None:
-    """A quién mandar notificacion.enviada/fallida: al servicio que pidió el aviso, si está en la ciudad."""
+    """A quién mandar notificacion.enviada/fallida: al servicio que pidió el aviso, si está en AVISAR_A."""
     nombre = emisor.removeprefix("servicio-")
-    if nombre and nombre != config.SERVICIO and config.url_de(nombre):
+    if nombre in AVISAR_A and nombre != config.SERVICIO and config.url_de(nombre):
         return nombre
     return None
 

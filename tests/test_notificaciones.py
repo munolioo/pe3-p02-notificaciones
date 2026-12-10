@@ -60,9 +60,9 @@ def test_buzon_limite(cli, cola_vacia):
         post_aviso(cli, sub=f"servicio-s{i % 7}", destinatario="lote", texto=f"aviso {i}")
     trabajador.una_vuelta(lote=500)
     r = cli.get("/v1/buzon/lote", headers=cab("lote")).json()
-    assert r["total"] == 120 and len(r["avisos"]) == 50                 # por defecto, 50
+    assert r["total"] == 120 and len(r["avisos"]) == 120                # por defecto, todos (hasta 1000)
     assert len(cli.get("/v1/buzon/lote?limite=100", headers=cab("lote")).json()["avisos"]) == 100
-    assert cli.get("/v1/buzon/lote?limite=101", headers=cab("lote")).status_code == 400
+    assert cli.get("/v1/buzon/lote?limite=10001", headers=cab("lote")).status_code == 400
     assert cli.get("/v1/buzon/lote?limite=abc", headers=cab("lote")).status_code == 400
 
 

@@ -21,5 +21,7 @@ de la copia que estaban `en_cola` se entregan al volver.
 replicar, y una réplica en la misma máquina no protege del fallo de la máquina. Para nota: PostgreSQL con
 réplica en otra máquina (W + R > N).
 
-**Coste.** Una copia de una base de datos de miles de avisos tarda milisegundos y se hace por trozos
-(`pages=256`), así que no bloquea a la API.
+**Coste.** Una copia de una base de datos de miles de avisos tarda milisegundos. Se hace en un solo paso
+(una foto dentro de una transacción de lectura): en WAL no bloquea a los escritores, así que la API sigue
+aceptando. (Al principio la hacíamos por trozos, `pages=256`, pero con escrituras continuas la copia se
+reiniciaba en cada trozo y no terminaba: ADR-04, revisión del 10/12.)

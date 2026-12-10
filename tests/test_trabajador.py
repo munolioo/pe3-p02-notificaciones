@@ -122,8 +122,18 @@ def test_reintento_respeta_la_espera(cli, cola_vacia, monkeypatch):
     assert trabajador.espera_reintento(10, 1) <= 36
 
 
+def test_sin_lista_no_se_publica_a_nadie(cli, cola_vacia, monkeypatch):
+    monkeypatch.setenv("URL_BANCO", "http://127.0.0.1:1")
+    monkeypatch.setattr(trabajador, "AVISAR_A", set())          # por defecto: nadie consume notificacion.*
+    encolar_directo(3, emisor="servicio-banco")
+    trabajador.una_vuelta()
+    with db.lectura() as c:
+        assert c.execute("SELECT COUNT(*) FROM outbox").fetchone()[0] == 0
+
+
 def test_trabajador_publica_evento_al_emisor_si_esta_en_la_ciudad(cli, cola_vacia, monkeypatch):
     monkeypatch.setenv("URL_BANCO", "http://127.0.0.1:1")       # hay URL (aunque no conteste)
+    monkeypatch.setattr(trabajador, "AVISAR_A", {"banco", "hospital", "notificaciones"})
     encolar_directo(2, emisor="servicio-banco")
     encolar_directo(1, emisor="servicio-hospital")             # sin URL: no se publica (se quedaría para siempre)
     encolar_directo(1, emisor="servicio-banco", canal="fax")

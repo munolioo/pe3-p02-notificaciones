@@ -37,15 +37,23 @@ def _enviar_pendientes() -> int:
         filas = c.execute("SELECT * FROM outbox WHERE enviado=0 AND proximo<=? ORDER BY rowid LIMIT 100",
                           (time.time(),)).fetchall()
     for f in filas:
+        codigo = None
         try:
             r = cliente.llamar(f["destino"], "POST", "/v1/eventos", json=json.loads(f["cuerpo"]),
                                clave=f["id"], intentos=1)
-            ok = r.status_code < 300
+            codigo = r.status_code
         except Exception:
-            ok = False
+            pass
         with db.transaccion() as c:
-            if ok:
+            if codigo is not None and codigo < 300:
                 c.execute("UPDATE outbox SET enviado=1 WHERE id=?", (f["id"],))
+            elif codigo is not None and 400 <= codigo < 500:
+                # P02: el destino lo RECHAZA (400, 403, 404…): reintentar no lo arreglará y el outbox no
+                # se vaciaría nunca. Se marca como descartado (2) y queda en el registro. (429 y 5xx sí
+                # se reintentan: cliente.llamar los convierte en excepción.)
+                c.execute("UPDATE outbox SET enviado=2 WHERE id=?", (f["id"],))
+                log.warning("outbox: evento rechazado", extra={"extra_json": {"destino": f["destino"], "codigo": codigo,
+                                                                              "evento": f["id"]}})
             else:
                 espera = min(60, 2 ** f["intentos"])
                 c.execute("UPDATE outbox SET intentos=intentos+1, proximo=? WHERE id=?", (time.time() + espera, f["id"]))

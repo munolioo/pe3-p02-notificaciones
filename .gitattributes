@@ -1,0 +1,2 @@
+# Los scripts de shell se ejecutan en Linux: siempre con LF (con CRLF, «sh» falla)
+*.sh text eol=lf

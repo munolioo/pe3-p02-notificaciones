@@ -54,6 +54,10 @@ def test_eventos_raros_no_rompen(cli, cola_vacia):
     assert len(av) == 1 and len(av[0]["destinatario"]) == 200 and len(av[0]["texto"]) <= 200
     falta = {"id": "a", "tipo": "x", "origen": "y"}                         # sin «datos»
     assert cli.post("/v1/eventos", json=falta, headers=SERV).status_code == 400
+    sin_fecha = {"id": "b", "tipo": "x", "origen": "y", "datos": {}}        # «fecha» es obligatoria
+    assert cli.post("/v1/eventos", json=sin_fecha, headers=SERV).status_code == 400
+    mala = {**sin_fecha, "fecha": "ayer"}
+    assert cli.post("/v1/eventos", json=mala, headers=SERV).status_code == 400
 
 
 def test_evento_alta_adelanta_a_la_cola(cli, cola_vacia):
@@ -189,3 +193,26 @@ def test_auditoria_cuadra_mientras_el_trabajador_entrega(cli, cola_vacia):
             malas.append(a)
     parar.set()
     assert not malas, malas[:2]
+
+
+def test_outbox_descarta_si_el_destino_lo_rechaza(cli, cola_vacia, monkeypatch):
+    """Un 4xx (400, 403, 404…) no se arregla reintentando: se marca como descartado y el outbox se vacía.
+    Un 429 o 5xx sí se reintenta."""
+    import httpx
+    from app.comun import cliente, eventos
+
+    for codigo in (404, 429):
+        with db.transaccion() as c:
+            c.execute("DELETE FROM outbox")
+            eventos.publicar(c, "banco", "notificacion.enviada", {"id": "x"})
+        respuesta = httpx.Response(codigo, request=httpx.Request("POST", "http://banco/v1/eventos"))
+        def falso(*a, **k):
+            if codigo == 429:
+                raise httpx.HTTPStatusError("x", request=respuesta.request, response=respuesta)
+            return respuesta
+        monkeypatch.setattr(cliente, "llamar", falso)
+        eventos._enviar_pendientes()
+        with db.lectura() as c:
+            enviado, intentos = c.execute("SELECT enviado, intentos FROM outbox").fetchone()
+        assert (enviado, intentos) == ((2, 0) if codigo == 404 else (0, 1))
+    assert eventos.pendientes() == 1          # solo cuenta el 429 (pendiente de reintento)

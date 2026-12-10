@@ -114,7 +114,7 @@ def estado(nid: str, u: dict = Depends(auth.usuario_actual)):
 
 # ───────────── GET /v1/buzon/{usuario}
 @router.get("/v1/buzon/{usuario}")
-def buzon(usuario: str, limite: int = Query(default=50, ge=1, le=100), u: dict = Depends(auth.usuario_actual)):
+def buzon(usuario: str, limite: int = Query(default=1000, ge=1, le=10000), u: dict = Depends(auth.usuario_actual)):
     if usuario != u["sub"] and u.get("rol") != "inspector":
         raise HTTPException(403, {"error": "no_es_tu_buzon", "detalle": "solo el propio usuario o un inspector"})
     with lectura() as c:

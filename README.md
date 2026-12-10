@@ -26,7 +26,7 @@ Sin Docker (Windows, PowerShell):
 
 ```powershell
 python -m venv .venv; .venv\Scripts\Activate.ps1; pip install -r requirements.txt
-python -m pytest -q                  # 80 pruebas unitarias, de contrato y de entradas incorrectas
+python -m pytest -q                  # 82 pruebas unitarias, de contrato y de entradas incorrectas
 python -m pruebas.conformidad        # 40 comprobaciones contra procesos reales (2 réplicas, trabajador, identidad)
 python -m pruebas.caos 2000          # prueba de caos propia: kill -9 durante la carga + invariantes
 python -m pruebas.escalones 10       # carga por escalones: dónde está el techo
@@ -46,16 +46,19 @@ Panel en vivo: `http://localhost/panel` · estado de la cola: `/metricas/cola` �
 |---|---|---|
 | `POST /v1/notificaciones` | rol servicio (o inspector) | `{destinatario, canal, texto, prioridad}` → **202** `{id, estado: en_cola}`. Exige `Idempotency-Key` |
 | `GET /v1/notificaciones/{id}` | el emisor (o inspector) | estado (`en_cola`, `enviada`, `fallida`), intentos, motivo |
-| `GET /v1/buzon/{usuario}?limite=` | el propio usuario (o inspector) | lo entregado (simula su móvil), 50 por defecto, máximo 100 |
+| `GET /v1/buzon/{usuario}?limite=` | el propio usuario (o inspector) | lo entregado (simula su móvil), todo por defecto (hasta 1.000) |
 | `GET /v1/analitica` | inspector | lote MapReduce (S12): por emisor y prioridad, totales y espera p50/p99 |
 | `GET /metricas/cola` · `GET /panel` | cualquiera | cola, alerta y panel (R4) |
 | contrato común | — | `/salud/vivo`, `/salud/listo`, `/info`, `/metricas`, `/v1/auditoria`, `/v1/eventos` (plantilla) |
 
-**Prioridad:** `alta` (y `urgente`, `critica`, `112`, `fraude`) > `normal` (y cualquier otro texto) > `baja`.
+**Prioridad:** `alta` (y `112`, `fraude`) > `normal` (y cualquier otro texto) > `baja`. Mayúsculas y espacios no importan.
 **Canal:** `sms`, `correo`/`email`, `push`. Otro canal se acepta (202), pero acaba en `fallida`, sin reintentos.
 **Eventos que consumimos:** `sesion.sospechosa` y `incidente.asignado` (prioridad alta), `pago.rechazado` y
-`declaracion.resuelta` (normal). **Publicamos** `notificacion.enviada` y `notificacion.fallida` al servicio emisor,
-si está en `ciudad.json`.
+`declaracion.resuelta` (normal). **Publicamos** `notificacion.enviada` y `notificacion.fallida` al servicio emisor
+**solo si está en `EVENTOS_NOTIFICACION_A`** (vacía por defecto): ninguna ficha los consume, y enviarlos a todos
+convertiría un aluvión de avisos en un aluvión de eventos hacia otros grupos. Si el destino responde 4xx (no 429),
+el evento se descarta (queda en el outbox con `enviado=2` y en el registro): reintentarlo no lo arreglaría y la
+cola de eventos no se vaciaría nunca.
 
 ## Invariantes (lo que mira el inspector en `/v1/auditoria`)
 
@@ -88,7 +91,17 @@ cp .env.example .env            # SERVICIO_CLAVE=<la del profesor>, CIUDAD_JSON=
 cp /ruta/ciudad.json ciudad/ciudad.json
 docker compose up -d --build    # SIN --profile dev
 docker compose ps               # api ×2 y trabajador ×2 «healthy» (lb no tiene healthcheck: «Up»)
+crontab -e                      # * * * * * sh /ruta/al/repo/vigilar.sh >> /tmp/vigilar.log 2>&1
 ```
+
+**Actualizar sin cortes** (con el servicio en marcha, la sonda mira): `git pull && sh desplegar.sh`, nunca
+`docker compose up -d --build`. El script arranca 2 réplicas nuevas junto a las viejas, espera a que estén sanas,
+para las viejas y recarga nginx; si las nuevas no arrancan, las quita y deja las viejas. Medido en Docker (WSL):
+3 actualizaciones seguidas con la sonda cada 0,2 s → 100 % y p99 < 10 ms; con `up -d --build`, 3,2 s caído.
+
+**Levantar lo que se pare** (`vigilar.sh`, con cron): `docker kill` no dispara el reinicio automático, así que si
+matan las dos réplicas nadie las levantaría. El script mira cada 10 s y arranca lo parado sin tocar lo que funciona.
+Medido: las dos réplicas muertas con `docker kill` → de vuelta en 9,5 s.
 
 Nunca `docker compose down -v` (borra los datos). Restaurar una copia: `docker compose stop api trabajador`,
 `docker compose run --rm trabajador python -m app.copias restaurar /copias/<fichero>`, `docker compose up -d`.

@@ -450,7 +450,7 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 200
-                  description: 'Reconocidas: alta (también urgente, critica, 112, fraude), normal (también media) y baja.
+                  description: 'Reconocidas: alta (también 112 y fraude), normal y baja, sin importar mayúsculas ni espacios.
                     Cualquier otro texto válido se trata como normal. Las altas se entregan antes que las normales aunque
                     haya cola.'
   /v1/notificaciones/{id}:
@@ -575,9 +575,9 @@ paths:
         schema:
           type: integer
           minimum: 1
-          maximum: 100
-          default: 50
-        description: Cuántos avisos, del más reciente al más antiguo.
+          maximum: 10000
+          default: 1000
+        description: Cuántos avisos como mucho, del más reciente al más antiguo.
   /v1/analitica:
     get:
       summary: Resultado del lote MapReduce (S12) por emisor y prioridad.

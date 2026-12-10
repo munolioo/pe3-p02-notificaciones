@@ -12,6 +12,7 @@ services:
     env_file: .env
     environment:
       DB_RUTA: /data/servicio.db
+      ENVIO_EVENTOS: "0"               # P02: el outbox lo envía SOLO el trabajador (no depende de editar .env)
     volumes: ["datos:/data", "./ciudad:/ciudad:ro"]   # SQLite compartido (S7) · ciudad.json del profesor
     deploy:
       replicas: 2                      # al menos dos réplicas detrás del balanceador (S10)

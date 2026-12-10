@@ -58,15 +58,14 @@ reiniciada: 20/20 tokens aceptados; `down`/`up`: datos intactos; copia `integrit
 
 ## Por qué tocamos `app/main.py` (la plantilla dice «no se toca»)
 
-Lo sabemos y lo dejamos dicho aquí para que el profesor lo vea sin buscarlo. Son cuatro cambios, marcados con
+Lo sabemos y lo dejamos dicho aquí para que el profesor lo vea sin buscarlo. Son tres cambios, marcados con
 «P02» en el código, y cada uno corrige un fallo que medimos; ninguno cambia el contrato común:
 
 | Cambio | Fallo que corrige (con la plantilla tal cual) | Prueba |
 |---|---|---|
-| Validar `id`, `tipo`, `origen` (texto de 1–200) y `datos` (objeto) en `/v1/eventos` | `id` lista → **500**; `id: null` → el repetido no se deduplicaba | `tests/test_entradas_malas.py` |
+| Validar `id`, `tipo`, `origen` (texto de 1–200), `fecha` (ISO 8601, obligatoria en el contrato) y `datos` (objeto) en `/v1/eventos` | `id` lista → **500**; `id: null` → el repetido no se deduplicaba; sin `fecha` se aceptaba | `tests/test_entradas_malas.py` |
 | 404 y 405 con `{error, detalle}` | salían como `{"detail": …}`, fuera del contrato común | ídem |
 | `/salud/listo` y `/salud/vivo` como `async` | la sonda hacía cola detrás de los POST en el grupo de hilos | `pruebas/ensayo.py` (1) |
-| `/salud/listo` lee una tabla (`turnos`) en vez de `SELECT 1` | con la conexión reutilizada, `SELECT 1` no tocaba el fichero: un disco roto seguía en 200 | revisión del 10/12 |
 
 ## Revisión del 10/12 (auditoría independiente del código)
 
@@ -85,3 +84,20 @@ plantilla → nuestro): `config.py` 78 → **16** (igual que la plantilla salvo 
 en segundo plano), `db.py` 91 → 72 (sin espera propia, ver ADR-03), `eventos.py` 71 → 62 (sin grupo de 8 hilos),
 `dominio.py` 242 → 222 (sin sinónimos de prioridad, textos de evento fijos, panel sin gráfica). Todo sigue en verde:
 80 pruebas, conformidad 40/40, caos 10/10, ensayo 18/18 y, con Docker, humo, carga y ataque 18/18.
+
+## Auditoría contra los requisitos del profesor (10/12)
+
+Repasamos punto por punto el enunciado, la ficha, el contrato y las reglas. Lo que cambiamos:
+
+| Hallazgo | Arreglo | Prueba |
+|---|---|---|
+| Publicábamos `notificacion.*` al emisor de **cada** aviso, aunque ninguna ficha los consume: miles de `sesion.sospechosa` → miles de POST a Identidad | solo a los servicios de `EVENTOS_NOTIFICACION_A` (vacía por defecto) | `test_sin_lista_no_se_publica_a_nadie` |
+| El outbox reintentaba **para siempre** un 4xx (400, 403, 404): `eventos_pendientes` no llegaba nunca a 0 «con la ciudad en calma» | un 4xx (no 429) se marca como descartado (`enviado=2`) y se registra; 429 y 5xx se siguen reintentando | `test_outbox_descarta_si_el_destino_lo_rechaza` |
+| El buzón devolvía solo 50 avisos (máximo 100): quien los contara vería menos que `entregadas` | todos por defecto (hasta 1.000) | `test_buzon_limite` |
+| `/v1/eventos` no exigía `fecha` (obligatoria en el contrato) | 400 si falta o no es ISO 8601 | `test_eventos_raros_no_rompen` |
+| `/salud/listo` leía una tabla (`turnos`) para «detectar un disco roto»: lo comprobamos y **no lo detecta** (ni con `SELECT 1`, ni leyendo una tabla: con la conexión abierta, SQLite usa su caché) | vuelve a ser el `SELECT 1` de la plantilla: un cambio menos en `main.py` | experimento con el fichero estropeado |
+| `limit_conn` de nginx respondía 503 «ninguna réplica responde» | `limit_conn_status 429` | `nginx -t` en el CI |
+| `ENVIO_EVENTOS=0` dependía de editar `.env` a mano | fijo en `compose.yaml` para la API | — |
+| `docker compose up -d --build` recrea las dos réplicas a la vez: **3,2 s caído** en cada actualización | `desplegar.sh`: réplicas nuevas junto a las viejas, quitar las viejas y recargar nginx. 3 de 3 al 100 % (p99 < 10 ms); con una versión rota deja las viejas | sonda en WSL |
+| `docker kill` de las dos réplicas: nadie las levanta | `vigilar.sh` con cron (mira cada 10 s): de vuelta en 9,5 s | sonda en WSL |
+| README y contrato anunciaban prioridades («urgente», «critica», «media») que quitamos al simplificar | documentación corregida | — |
