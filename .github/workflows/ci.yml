@@ -35,6 +35,10 @@ jobs:
           docker compose ps
       - name: Prueba de humo a través de nginx
         run: python -m pruebas.humo http://localhost http://localhost:9000
+      - name: Carga por nginx con la sonda (la sonda nunca debe ver 429)
+        run: python -m pruebas.carga_docker 5 20
+      - name: Ataque a los contenedores (docker kill, kill -9, trabajadores, Identidad, down/up, copias)
+        run: python -m pruebas.ataque_docker
       - name: Registros si algo falla
         if: failure()
         run: docker compose logs --tail 100

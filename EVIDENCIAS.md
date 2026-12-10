@@ -33,6 +33,13 @@ Las pruebas se ejecutan con `python -m pytest -q` (unitarias) y `python -m prueb
 (500 con eventos mal formados, 401 a todo si `ciudad.json` tiene otra forma o si una réplica arranca con
 Identidad caída, outbox a 20 eventos/s, POST 500 con SQLite antigua…). Detalle y arreglos: `docs/ADR-04-hallazgos-ensayo.md`.
 
+## Prueba con Docker de verdad (10 de diciembre, WSL2 + Docker Engine)
+
+`pruebas/ataque_docker.py`: 18/18 en tres rondas; `pruebas/carga_docker.py`: sonda al 100 % con 50 clientes.
+Encontró que `docker kill` no reinicia (→ dos trabajadores con turnos), que las réplicas cambian de IP al
+recrearlas (→ `resolve` en nginx) y que la sonda recibía 429 con carga desde su IP (→ `/salud` sin límite).
+Detalle: `docs/ADR-04-hallazgos-ensayo.md`, segunda ronda.
+
 ## Ensayo del 11 de diciembre
 
 | Qué nos hizo el profesor | Qué vimos en el panel | Qué falló | Qué cambiamos (commit) |

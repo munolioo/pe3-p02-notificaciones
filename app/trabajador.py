@@ -15,6 +15,8 @@ import logging
 import os
 import random
 import signal
+import socket
+import tempfile
 import time
 
 from app import analitica, config, copias, dominio
@@ -105,10 +107,31 @@ def _marcar_fallida(c, f, intentos, motivo):
     _publicar(c, f, "notificacion.fallida", intentos, motivo[:200])
 
 
+# Latido propio de ESTE contenedor (para su healthcheck). El de dominio.LATIDO es compartido: dice si
+# ALGÚN trabajador está vivo, que es lo que importa para la alerta de cola.
+LATIDO_PROPIO = os.environ.get("LATIDO_PROPIO", os.path.join(tempfile.gettempdir(), "latido_trabajador_propio"))
+YO = f"{socket.gethostname()}-{os.getpid()}"
+
+
 def latir():
     os.makedirs(os.path.dirname(dominio.LATIDO) or ".", exist_ok=True)
-    with open(dominio.LATIDO, "w") as fh:
-        fh.write(str(time.time()))
+    for ruta in (dominio.LATIDO, LATIDO_PROPIO):
+        with open(ruta, "w") as fh:
+            fh.write(str(time.time()))
+
+
+def turno(nombre: str, segundos: float, renovar: bool = False) -> bool:
+    """P02: hay DOS trabajadores (si uno muere con «docker kill», Docker no lo reinicia). Las entregas son
+    seguras con varios a la vez, pero el envío del outbox, la copia y la analítica las hace uno solo: el que
+    tiene el turno. Si el dueño muere, el turno caduca y lo coge el otro. Con renovar=True el dueño lo
+    alarga mientras siga vivo (outbox); sin él, el primero que llegue tras caducar (copia, analítica)."""
+    ahora = time.time()
+    with db.transaccion() as c:
+        c.execute("INSERT OR IGNORE INTO turnos (nombre, dueno, hasta) VALUES (?, '', 0)", (nombre,))
+        cond = "(hasta < ? OR dueno = ?)" if renovar else "hasta < ?"
+        args = (ahora, YO) if renovar else (ahora,)
+        return c.execute(f"UPDATE turnos SET dueno=?, hasta=? WHERE nombre=? AND {cond}",
+                         (YO, ahora + segundos, nombre, *args)).rowcount == 1
 
 
 def comprobar_alerta():
@@ -127,7 +150,7 @@ def _parada(*_):
 def bucle():
     registro.configurar()
     db.crear_esquema(dominio.ESQUEMA)
-    eventos.arrancar_envio(forzar=True)     # el outbox lo envía este proceso (las réplicas tienen ENVIO_EVENTOS=0)
+    eventos.arrancar_envio(forzar=True, puede=lambda: turno("outbox", 10, renovar=True))   # solo el del turno
     signal.signal(signal.SIGTERM, _parada)
     signal.signal(signal.SIGINT, _parada)
     log.info("trabajador arrancado", extra={"extra_json": {"lote": LOTE, "fallo_pct": FALLO_PCT}})
@@ -140,11 +163,14 @@ def bucle():
             if ahora >= prox["alerta"]:
                 comprobar_alerta(); prox["alerta"] = ahora + ALERTA_CADA
             if ahora >= prox["analitica"]:
-                n = analitica.ejecutar_lote(); prox["analitica"] = ahora + ANALITICA_CADA
-                log.info("analitica", extra={"extra_json": {"filas": n}})
+                prox["analitica"] = ahora + 5
+                if turno("analitica", ANALITICA_CADA - 1):
+                    n = analitica.ejecutar_lote()
+                    log.info("analitica", extra={"extra_json": {"filas": n}})
             if ahora >= prox["copia"]:
-                prox["copia"] = ahora + COPIA_CADA
-                log.info("copia", extra={"extra_json": {"fichero": copias.hacer()}})
+                prox["copia"] = ahora + 5
+                if turno("copia", COPIA_CADA - 1):
+                    log.info("copia", extra={"extra_json": {"fichero": copias.hacer()}})
             if una_vuelta() == 0:
                 time.sleep(0.05)               # cola vacía: no machacar la base de datos
         except Exception:

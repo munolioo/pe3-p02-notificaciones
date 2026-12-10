@@ -30,13 +30,15 @@ services:
       COPIAS_DIR: /copias
     volumes: ["datos:/data", "copias:/copias", "./ciudad:/ciudad:ro"]
     deploy:
+      replicas: 2                      # P02: «docker kill» NO reinicia (Docker lo trata como parada manual);
+                                       # con dos, la cola sigue vaciándose. Tareas únicas: tabla «turnos».
       resources:
         limits: {cpus: "0.4", memory: 256M}
     restart: unless-stopped
     logging: *registros
     stop_grace_period: 10s             # SIGTERM: termina la vuelta en curso y sale
     healthcheck:                       # no tiene HTTP: sano si ha «latido» en los últimos 30 s
-      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time()-os.path.getmtime('/data/latido_trabajador')>30)"]
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time()-os.path.getmtime('/tmp/latido_trabajador_propio')>30)"]
       interval: 10s
       timeout: 3s
       retries: 3

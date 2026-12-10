@@ -23,7 +23,7 @@ def hacer(directorio: str = None, conservar: int = None) -> str:
     directorio, conservar = directorio or DIR, conservar or CONSERVAR
     os.makedirs(directorio, exist_ok=True)
     final = os.path.join(directorio, time.strftime("copia-%Y%m%d-%H%M%S.db"))
-    tmp = final + ".tmp"
+    tmp = f"{final}.{os.getpid()}.tmp"                          # único aunque haya dos trabajadores
     origen = sqlite3.connect(config.DB_RUTA, timeout=10)
     destino = sqlite3.connect(tmp)
     try:
@@ -33,7 +33,10 @@ def hacer(directorio: str = None, conservar: int = None) -> str:
         origen.close()
     os.replace(tmp, final)                                       # atómico
     for vieja in listar(directorio)[:-conservar]:
-        os.remove(vieja)
+        try:
+            os.remove(vieja)
+        except FileNotFoundError:                                # otro proceso ya la borró
+            pass
     return final
 
 

@@ -155,3 +155,47 @@ def test_post_concurrente_200_hilos(cli, cola_vacia):
     assert resultados.count(202) + resultados.count(429) == 200
     aceptadas = cli.get("/v1/auditoria", headers=cab("prof", "inspector")).json()["aceptadas"]
     assert aceptadas == resultados.count(202)
+
+
+# --- P02: dos trabajadores (docker kill no reinicia) y tareas únicas por turno ---------------------------
+
+def test_turno_uno_solo_y_relevo(cola_vacia, monkeypatch):
+    monkeypatch.setattr(trabajador, "YO", "trabajador-A")
+    assert trabajador.turno("outbox", 0.3, renovar=True)            # A coge el turno
+    assert trabajador.turno("outbox", 0.3, renovar=True)            # y lo renueva mientras vive
+    monkeypatch.setattr(trabajador, "YO", "trabajador-B")
+    assert not trabajador.turno("outbox", 0.3, renovar=True)        # B no puede mientras A lo tenga
+    time.sleep(0.35)                                                # A muere: su turno caduca
+    assert trabajador.turno("outbox", 0.3, renovar=True)            # B releva a A
+    monkeypatch.setattr(trabajador, "YO", "trabajador-A")
+    assert not trabajador.turno("outbox", 0.3, renovar=True)        # A, si resucita, ya no lo tiene
+
+
+def test_turno_sin_renovar_ni_el_propio_repite(cola_vacia, monkeypatch):
+    monkeypatch.setattr(trabajador, "YO", "trabajador-A")
+    assert trabajador.turno("copia", 60)
+    assert not trabajador.turno("copia", 60)                        # nadie (ni A) repite la copia antes de tiempo
+
+
+def test_turno_con_hilos_a_la_vez(cola_vacia, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    ganan = []
+
+    def intento(i):
+        # cada hilo se hace pasar por un trabajador distinto
+        ahora = time.time()
+        with db.transaccion() as c:
+            c.execute("INSERT OR IGNORE INTO turnos (nombre, dueno, hasta) VALUES ('copia2', '', 0)")
+            if c.execute("UPDATE turnos SET dueno=?, hasta=? WHERE nombre='copia2' AND hasta < ?",
+                         (f"t{i}", ahora + 60, ahora)).rowcount == 1:
+                ganan.append(i)
+    with ThreadPoolExecutor(16) as ex:
+        list(ex.map(intento, range(64)))
+    assert len(ganan) == 1
+
+
+def test_latido_propio(tmp_path, monkeypatch):
+    monkeypatch.setattr(dominio, "LATIDO", str(tmp_path / "compartido"))
+    monkeypatch.setattr(trabajador, "LATIDO_PROPIO", str(tmp_path / "propio"))
+    trabajador.latir()
+    assert (tmp_path / "compartido").exists() and (tmp_path / "propio").exists()

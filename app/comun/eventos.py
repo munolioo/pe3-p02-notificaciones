@@ -64,7 +64,7 @@ def _enviar_pendientes() -> int:
     return len(filas)
 
 
-def arrancar_envio(intervalo: float = 1.0, forzar: bool = False):
+def arrancar_envio(intervalo: float = 1.0, forzar: bool = False, puede=None):
     """P02: con ENVIO_EVENTOS=0 (lo ponemos a las réplicas de la API) no se arranca: lo envía SOLO el trabajador
     (forzar=True). Si no, los 4 procesos de la API leían las mismas filas y enviaban cada evento hasta 4 veces."""
     if not forzar and os.environ.get("ENVIO_EVENTOS", "1") == "0":
@@ -75,7 +75,8 @@ def arrancar_envio(intervalo: float = 1.0, forzar: bool = False):
         while True:
             n = 0
             try:
-                n = _enviar_pendientes()
+                if puede is None or puede():          # P02: con dos trabajadores, solo envía el del turno
+                    n = _enviar_pendientes()
             except Exception as e:                 # nunca dejar morir el hilo
                 log.warning("outbox: %s", e)
             time.sleep(0.05 if n >= LOTE_OUTBOX else intervalo)

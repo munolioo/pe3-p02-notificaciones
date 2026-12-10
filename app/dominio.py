@@ -44,6 +44,7 @@ LATIDO = os.environ.get("LATIDO", os.path.join(os.path.dirname(config.DB_RUTA) o
 # Las horas se ponen desde Python (time.time()), NO con DEFAULT unixepoch('subsec'): ese modificador es de
 # SQLite 3.42+ y con una SQLite anterior (Debian bookworm trae la 3.40) devuelve NULL → el INSERT fallaría.
 ESQUEMA = """
+CREATE TABLE IF NOT EXISTS turnos (nombre TEXT PRIMARY KEY, dueno TEXT NOT NULL, hasta REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS notificaciones (
   id TEXT PRIMARY KEY, emisor TEXT NOT NULL, destinatario TEXT NOT NULL, canal TEXT NOT NULL,
   texto TEXT NOT NULL, prioridad TEXT NOT NULL, peso INTEGER NOT NULL,

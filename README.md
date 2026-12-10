@@ -30,6 +30,11 @@ python -m pruebas.conformidad        # 40 comprobaciones contra procesos reales 
 python -m pruebas.caos 2000          # prueba de caos propia: kill -9 durante la carga + invariantes
 python -m pruebas.escalones 10       # carga por escalones: dónde está el techo
 python -m pruebas.ensayo             # simulación del ensayo: latencia, Identidad caída, kid inventados, volumen…
+
+# Con Docker (pila levantada con: docker compose --profile dev up -d --build --wait)
+python -m pruebas.humo http://localhost http://localhost:9000
+python -m pruebas.carga_docker 5 20 50   # carga por nginx con la sonda en otro proceso
+python -m pruebas.ataque_docker          # docker kill, kill -9, trabajadores, Identidad, down/up, copias
 ```
 
 Panel en vivo: `http://localhost/panel` · estado de la cola: `/metricas/cola` · métricas RED: `/metricas`.

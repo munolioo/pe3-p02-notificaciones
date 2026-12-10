@@ -29,3 +29,29 @@ de pruebas a 13 eventos/s (abría una conexión SQLite por petición, como la pl
 **Cifras finales (portátil):** sonda bajo carga de 30 clientes: 100 %, p99 24 ms. Réplica muerta en plena carga:
 100 % y ninguna petición perdida. 1.500 eventos entregados 0,2 s después del último aviso. Con 50.000 filas:
 auditoría 76 ms, POST p99 81 ms.
+
+## Segunda ronda: con Docker de verdad (WSL2 + Docker Engine 29, 10 de diciembre)
+
+Clonando el repositorio (solo lo que está en commits) y siguiendo los pasos del CI: `nginx -t` correcto,
+las 5 piezas `healthy` en 32 s, prueba de humo correcta, SQLite 3.46.1 en la imagen y usuario `app` (no root).
+`pruebas/ataque_docker.py` y `pruebas/carga_docker.py` atacan los contenedores. Lo que encontraron:
+
+| Hallazgo | Efecto si no se arregla | Arreglo |
+|---|---|---|
+| `docker kill` **no** reinicia el contenedor, ni con `restart: always` (Docker lo trata como parada manual; `kill -9` del proceso sí reinicia) | con un solo trabajador, la cola crece sin parar hasta que alguien haga `docker compose up -d` | **dos trabajadores**; el envío del outbox, la copia y la analítica las hace solo el que tiene el **turno** (tabla `turnos`; si el dueño muere, caduca y lo coge el otro). Cada contenedor tiene su propio latido para su healthcheck |
+| Al recrear las réplicas (nueva versión) **cambian de IP**, y nginx solo resolvía `api` al arrancar | nginx seguiría enviando a IP viejas | `resolver 127.0.0.11` + `server api:8000 resolve` (nginx ≥ 1.27.3) |
+| `proxy_connect_timeout 1s` | cada petición que tocaba la réplica muerta tardaba 1 s | 300 ms (en la red de Docker conectar tarda < 1 ms) |
+| El límite de nginx por IP (50/s) también se aplicaba a `/salud` | **con carga desde la misma IP que la sonda, la sonda veía un 7–10 % de disponibilidad**: nos daría por caídos | `/salud/` y `/metricas` sin límite (100 % con 50 clientes) |
+| Registro de nginx sin la réplica | no se podía saber a qué réplica fue cada petición | formato `p02`: réplica, estado y tiempo de conexión de cada intento |
+
+En el primer intento, al matar una réplica justo después de actualizar toda la pila (nginx, réplicas y
+trabajadores a la vez), nginx dio 503 durante 20 s. No se ha vuelto a reproducir en 7 rondas (dos de ellas
+desplegando desde cero y atacando enseguida); el nuevo registro de nginx diría qué ha pasado si vuelve a ocurrir.
+
+**Resultado:** `ataque_docker` 18/18 en tres rondas seguidas. `docker kill` de una réplica en carga: sonda al 100 %
+y ninguna petición perdida; `kill -9`: Docker la reinicia en ~10 s; un trabajador muerto: el otro vacía la cola;
+los dos: la API sigue en 202 y salta la alerta; reinicio de nginx: 0,4–0,6 s de corte; Identidad caída + réplica
+reiniciada: 20/20 tokens aceptados; `down`/`up`: datos intactos; copia `integrity_check=ok`.
+
+**Desde una sola IP, nginx deja pasar ~50 peticiones/s a `/v1`** (límite S10 de la plantilla) y el resto recibe
+429 en JSON con `Retry-After`. Es un rechazo controlado, no una caída: CPU de las réplicas < 1 %.
