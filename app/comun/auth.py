@@ -4,100 +4,72 @@ import json
 import os
 import threading
 import time
+import uuid
 
 import jwt
 from fastapi import Depends, Header, HTTPException
 
 from app import config
+from app.comun.cliente import _http
 
-_cache = {"claves": {}, "hasta": 0.0, "forzado": 0.0, "refrescando": False}
+_cache = {"claves": {}, "hasta": 0.0, "forzado": 0.0}
 _cerrojo = threading.Lock()
-TTL = float(os.environ.get("JWKS_TTL", "600"))  # 10 minutos (configurable para las pruebas)
-FORZAR_CADA = 10.0   # P02: como mucho una recarga forzada (kid desconocido) cada 10 s
-# P02: copia en disco de las últimas claves buenas. Sin ella, una réplica que se reinicia mientras Identidad
-# está caída no tiene claves y rechaza TODOS los tokens con 401 (lo vimos en pruebas/ensayo.py).
-COPIA_JWKS = os.path.join(os.path.dirname(config.DB_RUTA) or ".", "jwks_cache.json")
+TTL = float(os.environ.get("JWKS_TTL", "600"))  # 10 minutos (las pruebas lo acortan)
+
+# P02 · tres cambios sobre la plantilla (los vio pruebas/ensayo.py):
+#  1. Copia en disco de las últimas claves buenas. Sin ella, una réplica que arranca con Identidad caída
+#     no tiene claves y da 401 a TODOS los tokens.
+#  2. Un token con «kid» inventado obliga a recargar; como mucho una recarga así cada 10 s.
+#  3. Si las claves han caducado, SOLO un hilo va a Identidad; los demás siguen con las que hay (antes
+#     esperaban todos al cerrojo: con Identidad lenta, parones de 2 s para todas las peticiones).
+COPIA = os.path.join(os.path.dirname(config.DB_RUTA) or ".", "jwks_cache.json")
+FORZAR_CADA = 10.0
 
 
-def _get(url):
-    """P02: con el cliente HTTP compartido de cliente.py: crear uno por llamada carga los certificados TLS,
-    retiene el GIL y frenaba ~300 ms a las peticiones que estaban en marcha (lo vio pruebas/ensayo.py)."""
-    from app.comun.cliente import _http
-    return _http.get(url, timeout=2)
-
-
-def _parsear(jwks: dict) -> dict:
-    return {k["kid"]: jwt.algorithms.RSAAlgorithm.from_jwk(k) for k in jwks["keys"]}
-
-
-def _guardar_copia(jwks: dict):
-    try:
-        tmp = COPIA_JWKS + ".tmp"
+def _pedir_claves():
+    r = _http.get(f"{config.IDENTIDAD_URL}/.well-known/jwks.json", timeout=2)
+    r.raise_for_status()
+    jwks = r.json()
+    try:                                                                    # (1) guardar la copia
+        tmp = f"{COPIA}.{uuid.uuid4().hex}.tmp"     # nombre único: escriben varias réplicas a la vez
         with open(tmp, "w", encoding="utf8") as f:
             json.dump(jwks, f)
-        os.replace(tmp, COPIA_JWKS)
+        os.replace(tmp, COPIA)                      # atómico: nadie lee una copia a medias
     except OSError:
         pass
-
-
-def _leer_copia() -> dict:
-    try:
-        with open(COPIA_JWKS, encoding="utf8") as f:
-            return _parsear(json.load(f))
-    except Exception:
-        return {}
-
-
-def _refrescar() -> bool:
-    """Pide las claves a Identidad SIN tener el cerrojo (nadie espera a la red salvo quien no tiene claves)."""
-    try:
-        r = _get(f"{config.IDENTIDAD_URL}/.well-known/jwks.json")
-        r.raise_for_status()
-        jwks = r.json()
-        claves = _parsear(jwks)
-    except Exception:
-        with _cerrojo:
-            _cache["hasta"] = time.time() + 30          # Identidad no responde: reintentar en 30 s
-        return False
-    with _cerrojo:
-        _cache.update(claves=claves, hasta=time.time() + TTL)
-    _guardar_copia(jwks)
-    return True
-
-
-def _refrescar_en_segundo_plano():
-    with _cerrojo:
-        if _cache.get("refrescando"):
-            return
-        _cache["refrescando"] = True
-
-    def tarea():
-        try:
-            _refrescar()
-        finally:
-            _cache["refrescando"] = False
-    threading.Thread(target=tarea, daemon=True, name="jwks").start()
+    return jwks
 
 
 def _cargar_jwks(forzar=False):
-    """P02: «servir lo viejo y refrescar detrás». Antes, al caducar la caché, una petición iba a Identidad
-    (plazo 2 s) CON el cerrojo cogido y todas las demás esperaban: con Identidad lenta, parones de 2 s."""
     ahora = time.time()
-    with _cerrojo:
-        claves, vigente = _cache["claves"], ahora < _cache["hasta"]
+    if forzar and ahora - _cache["forzado"] < FORZAR_CADA:                  # (2)
+        forzar = False
+    if not forzar and _cache["claves"] and ahora < _cache["hasta"]:
+        return _cache["claves"]
+    if _cache["claves"] and not _cerrojo.acquire(blocking=False):           # (3) otro hilo ya está en ello
+        return _cache["claves"]
+    if not _cache["claves"]:
+        _cerrojo.acquire()                                                  # sin claves no queda otra que esperar
+    try:
         if forzar:
-            if ahora - _cache["forzado"] < FORZAR_CADA:
-                forzar = False          # un token con kid inventado no puede obligarnos a ir a Identidad cada vez
-            else:
-                _cache["forzado"] = ahora
-    if claves and not forzar:
-        if not vigente:
-            _refrescar_en_segundo_plano()
+            _cache["forzado"] = ahora
+        try:
+            jwks = _pedir_claves()
+        except Exception:
+            # Identidad no responde: seguimos con las claves que teníamos (modo degradado) o con la copia (1)
+            _cache["hasta"] = time.time() + 30
+            if _cache["claves"]:
+                return _cache["claves"]
+            try:
+                with open(COPIA, encoding="utf8") as f:
+                    jwks = json.load(f)
+            except (OSError, ValueError):
+                return {}
+        claves = {k["kid"]: jwt.algorithms.RSAAlgorithm.from_jwk(k) for k in jwks["keys"]}
+        _cache.update(claves=claves, hasta=time.time() + TTL)
         return claves
-    if not _refrescar() and not _cache["claves"]:
-        with _cerrojo:
-            _cache["claves"] = _cache["claves"] or _leer_copia()   # arranque en frío con Identidad caída
-    return _cache["claves"]
+    finally:
+        _cerrojo.release()
 
 
 def verificar(token: str) -> dict:

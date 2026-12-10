@@ -34,9 +34,9 @@ router = APIRouter()           # main.py incluye solo este router: las rutas lle
 
 DEPENDENCIAS = ["identidad"]
 
-# Prioridades: el contrato solo dice «texto de 1 a 200». Reconocemos estas; cualquier otra cuenta como normal.
-PESOS = {"alta": 2, "urgente": 2, "critica": 2, "crítica": 2, "maxima": 2, "máxima": 2, "112": 2, "fraude": 2,
-         "normal": 1, "media": 1, "baja": 0}
+# Prioridades: el contrato solo dice «texto de 1 a 200». La ficha habla de «alta (112, fraude)» y «normales».
+# Cualquier otro valor cuenta como normal (no damos 400: el contrato lo permite).
+PESOS = {"alta": 2, "112": 2, "fraude": 2, "normal": 1, "baja": 0}
 CANALES = {"sms", "correo", "email", "push"}         # otro canal → «fallida» (no hay proveedor para él)
 UMBRAL_COLA = int(os.environ.get("ALERTA_COLA", "1000"))
 UMBRAL_ESPERA_ALTA = float(os.environ.get("ALERTA_ESPERA_ALTA_S", "10"))
@@ -171,9 +171,9 @@ def auditoria(c) -> dict:
 # buscamos el destinatario en los nombres más probables y nunca fallamos (un fallo haría reintentar al emisor).
 EVENTOS = {
     "sesion.sospechosa": ("alta", "Inicio de sesión sospechoso en tu cuenta. Si no has sido tú, avisa."),
-    "incidente.asignado": ("alta", "Emergencia 112: tu incidente {id} se ha asignado{a}."),
-    "pago.rechazado": ("normal", "Tu pago {id} ha sido rechazado{importe}."),
-    "declaracion.resuelta": ("normal", "Tu declaración {id} está resuelta{resultado}."),
+    "incidente.asignado": ("alta", "Emergencia 112: tu incidente {id} ya está asignado."),
+    "pago.rechazado": ("normal", "Tu pago {id} ha sido rechazado."),
+    "declaracion.resuelta": ("normal", "Tu declaración {id} está resuelta."),
 }
 CLAVES_DESTINATARIO = ("destinatario", "usuario", "sub", "ciudadano", "titular", "pagador", "paciente",
                        "contribuyente", "afectado", "llamante", "cliente")
@@ -187,20 +187,6 @@ def _destinatario(datos: dict) -> str | None:
     return None
 
 
-def _texto(tipo: str, plantilla: str, datos: dict) -> str:
-    if isinstance(datos.get("texto"), str) and datos["texto"].strip():
-        return datos["texto"].strip()[:200]
-    importe = datos.get("importe_cent")
-    extra = {
-        "id": str(datos.get("id", ""))[:40],
-        "a": f" a {str(datos['asignado_a'])[:40]}" if datos.get("asignado_a") else
-             (f" a {str(datos['hospital'])[:40]}" if datos.get("hospital") else ""),
-        "importe": f" ({importe / 100:.2f} €)" if isinstance(importe, (int, float)) else "",
-        "resultado": f": {str(datos['resultado'])[:40]}" if datos.get("resultado") else "",
-    }
-    return " ".join(plantilla.format(**extra).split())[:200]
-
-
 def al_recibir_evento(c, evento: dict):
     """Se llama UNA vez por id de evento, dentro de la transacción de main.py."""
     tipo, datos = evento.get("tipo"), evento.get("datos")
@@ -212,8 +198,9 @@ def al_recibir_evento(c, evento: dict):
         return
     prioridad, plantilla = EVENTOS[tipo]
     canal = datos.get("canal") if isinstance(datos.get("canal"), str) and datos["canal"] in CANALES else "push"
-    encolar(c, str(evento.get("origen") or "desconocido")[:200], dest, canal, _texto(tipo, plantilla, datos),
-            prioridad, origen_evento=str(evento["id"]))
+    texto = plantilla.format(id=str(datos.get("id", ""))[:40])
+    encolar(c, str(evento.get("origen") or "desconocido")[:200], dest, canal, texto, prioridad,
+            origen_evento=str(evento["id"]))
 
 
 # ───────────── estado de la cola, alerta y panel (R4)
@@ -263,23 +250,16 @@ _PANEL = """<!doctype html><html lang="es"><meta charset="utf-8"><title>Panel {{
  .rej{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
  .t{background:#21242b;border-radius:10px;padding:12px 14px} .t b{display:block;font-size:26px;margin-top:4px}
  .t span{color:#9aa0aa;font-size:13px} .mal{background:#5a2323} .ok{color:#7fd492}
- svg{background:#21242b;border-radius:10px;margin-top:14px;width:100%;height:140px}
  #alerta{margin:14px 0;padding:10px 14px;border-radius:10px;display:none;background:#7a2a1a}
 </style>
 <h1>{{SERVICIO}}</h1><div class="sub">Se refresca cada 2 s · /metricas (de la réplica que responda) y /metricas/cola</div>
 <div id="alerta"></div><div class="rej" id="rej"></div>
-<svg id="g" viewBox="0 0 600 140" preserveAspectRatio="none"></svg>
-<div class="sub">Línea azul: avisos en cola · línea naranja: p99 de la API (ms) · últimos 5 min</div>
 <script>
-const hist=[];
+// Cada 2 s pide /metricas y /metricas/cola y pinta una casilla por cifra (roja si está mal)
 function tile(n,v,mal){return `<div class="t ${mal?'mal':''}"><span>${n}</span><b>${v}</b></div>`}
-function linea(vals,color){if(!vals.length)return'';const m=Math.max(1,...vals);
- return `<polyline fill="none" stroke="${color}" stroke-width="2" points="${vals.map((v,i)=>
- `${i*600/Math.max(1,149)},${135-v/m*125}`).join(' ')}"/>`}
 async function tic(){
  try{
   const [m,q]=await Promise.all([fetch('/metricas').then(r=>r.json()),fetch('/metricas/cola').then(r=>r.json())]);
-  hist.push({c:q.en_cola,p:m.p99_ms}); if(hist.length>150)hist.shift();
   document.getElementById('rej').innerHTML=
    tile('Peticiones (réplica)',m.peticiones)+tile('Errores 5xx',m.errores_5xx,m.errores_5xx>0)+
    tile('p50 / p99 ms',m.p50_ms+' / '+m.p99_ms,m.p99_ms>1000)+tile('En curso',m.en_curso)+
@@ -290,7 +270,6 @@ async function tic(){
    tile('Eventos pendientes',q.eventos_pendientes);
   const a=document.getElementById('alerta');
   a.style.display=q.alerta?'block':'none'; a.textContent='ALERTA: '+q.motivos.join(' · ');
-  document.getElementById('g').innerHTML=linea(hist.map(h=>h.c),'#6aa9ff')+linea(hist.map(h=>h.p),'#f0a046');
  }catch(e){document.getElementById('alerta').style.display='block';
   document.getElementById('alerta').textContent='Sin respuesta del servicio: '+e}
 }

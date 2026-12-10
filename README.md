@@ -26,7 +26,7 @@ Sin Docker (Windows, PowerShell):
 
 ```powershell
 python -m venv .venv; .venv\Scripts\Activate.ps1; pip install -r requirements.txt
-python -m pytest -q                  # 82 pruebas unitarias, de contrato y de entradas incorrectas
+python -m pytest -q                  # 80 pruebas unitarias, de contrato y de entradas incorrectas
 python -m pruebas.conformidad        # 40 comprobaciones contra procesos reales (2 réplicas, trabajador, identidad)
 python -m pruebas.caos 2000          # prueba de caos propia: kill -9 durante la carga + invariantes
 python -m pruebas.escalones 10       # carga por escalones: dónde está el techo
@@ -72,7 +72,7 @@ si está en `ciudad.json`.
 | `app/analitica.py` | MapReduce por emisor y prioridad, escritura atómica | S12 |
 | `app/copias.py` | copias en caliente de SQLite y restauración | S9 |
 | `app/comun/db.py` | **cambiado:** conexión por hilo y cola de escritores (ADR-03) | S5, S7 |
-| `app/config.py` | **cambiado:** lectura flexible de `ciudad.json` y variables vacías (ADR-04) | S11 |
+| `app/config.py` | **cambiado (1 línea):** una variable vacía en `.env` no tapa `ciudad.json` | S11 |
 | `app/main.py`, `app/comun/auth.py`, `cliente.py`, `eventos.py` | **cambiados** tras la simulación del ensayo (ADR-04), marcados con «P02» | S2, S8, S10 |
 | `compose.yaml`, `Dockerfile`, `nginx.conf` | trabajador, volumen de copias, errores de nginx en JSON | S10, S11 |
 | `tests/`, `pruebas/` | pruebas unitarias, arnés con procesos reales, caos, carga, conformidad, humo | R5 |

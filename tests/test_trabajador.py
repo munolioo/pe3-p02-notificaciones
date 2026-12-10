@@ -45,7 +45,7 @@ def test_prioridad_dentro_de_un_lote_que_ya_esta_en_marcha(cli, cola_vacia):
 
 
 def test_sinonimos_de_prioridad(cli, cola_vacia):
-    for p in ("ALTA", " urgente ", "112", "fraude", "Crítica"):
+    for p in ("ALTA", " alta ", "112", "fraude"):
         assert dominio.peso_de(p) == 2
     assert dominio.peso_de("baja") == 0 and dominio.peso_de("lo-que-sea") == 1 == dominio.peso_de("normal")
 

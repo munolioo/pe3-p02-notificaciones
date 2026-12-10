@@ -81,7 +81,11 @@ def test_kid_inventado_no_martillea_a_identidad(cli, monkeypatch):
     """Cada kid desconocido pedía las claves a Identidad. Ahora, como mucho una vez cada 10 s."""
     from app.comun import auth
     llamadas = []
-    monkeypatch.setattr(auth, "_get", lambda *a, **k: llamadas.append(1) or (_ for _ in ()).throw(OSError("caida")))
+
+    def caida():
+        llamadas.append(1)
+        raise OSError("caída")
+    monkeypatch.setattr(auth, "_pedir_claves", caida)
     monkeypatch.setitem(auth._cache, "forzado", 0.0)
     for i in range(30):
         t = jwt.encode({"sub": "x", "rol": "inspector", "exp": 2**31}, CLAVE, algorithm="RS256", headers={"kid": f"falso{i}"})
@@ -92,25 +96,34 @@ def test_kid_inventado_no_martillea_a_identidad(cli, monkeypatch):
 
 
 def test_arranque_en_frio_con_identidad_caida_usa_la_copia(tmp_path, monkeypatch):
+    import json
     from app.comun import auth
-    monkeypatch.setattr(auth, "COPIA_JWKS", str(tmp_path / "jwks.json"))
+    copia = tmp_path / "jwks.json"
     pub = jwt.algorithms.RSAAlgorithm.to_jwk(CLAVE.public_key(), as_dict=True) | {"kid": "frio"}
-    auth._guardar_copia({"keys": [pub]})
-    monkeypatch.setattr(auth, "_cache", {"claves": {}, "hasta": 0.0, "forzado": 0.0, "refrescando": False})
-    monkeypatch.setattr(auth, "_get", lambda *a, **k: (_ for _ in ()).throw(OSError("Identidad caída")))
+    copia.write_text(json.dumps({"keys": [pub]}), encoding="utf8")          # la dejó una ejecución anterior
+    monkeypatch.setattr(auth, "COPIA", str(copia))
+    monkeypatch.setattr(auth, "_cache", {"claves": {}, "hasta": 0.0, "forzado": 0.0})   # réplica recién arrancada
+    monkeypatch.setattr(auth, "_pedir_claves", lambda: (_ for _ in ()).throw(OSError("Identidad caída")))
     t = jwt.encode({"sub": "x", "rol": "inspector", "exp": 2**31}, CLAVE, algorithm="RS256", headers={"kid": "frio"})
     assert auth.verificar(t)["sub"] == "x"
 
 
-def test_cache_caducada_no_bloquea(cli, monkeypatch):
-    """Con la caché caducada e Identidad lenta, la petición NO espera a Identidad: usa las claves que hay."""
+def test_cache_caducada_solo_espera_un_hilo(cli, monkeypatch):
+    """Con la caché caducada e Identidad lenta, solo el hilo que va a Identidad espera; los demás no."""
+    import threading
     import time
     from app.comun import auth
-    lento = lambda *a, **k: (time.sleep(1.5), (_ for _ in ()).throw(OSError("lenta")))[1]
-    monkeypatch.setattr(auth, "_get", lento)
+
+    def lenta():
+        time.sleep(1.5)
+        raise OSError("lenta")
+    monkeypatch.setattr(auth, "_pedir_claves", lenta)
     monkeypatch.setitem(auth._cache, "hasta", 0.0)
+    otro = threading.Thread(target=lambda: cli.get("/v1/auditoria", headers=cab("prof", "inspector")))
+    otro.start()
+    time.sleep(0.2)                           # el otro hilo ya está esperando a Identidad
     t = time.perf_counter()
     assert cli.get("/v1/auditoria", headers=cab("prof", "inspector")).status_code == 200
     assert time.perf_counter() - t < 0.5
-    time.sleep(1.7)                          # deja terminar el refresco de fondo
-    assert auth._cache["refrescando"] is False and auth._cache["hasta"] > time.time()
+    otro.join()
+    assert auth._cache["hasta"] > time.time()  # tras el fallo, no se vuelve a intentar hasta dentro de 30 s

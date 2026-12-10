@@ -31,7 +31,7 @@ def test_cuatro_tipos_se_convierten_en_avisos(cli, cola_vacia):
     av = avisos()
     assert [(a["destinatario"], a["prioridad"], a["emisor"]) for a in av] == \
            [("ana", "alta", "identidad"), ("luis", "alta", "emergencias"), ("eva", "normal", "pagos"), ("leo", "normal", "hacienda")]
-    assert "12.50 €" in av[2]["texto"] and "H. Norte" in av[1]["texto"] and "a devolver" in av[3]["texto"]
+    assert "p-1" in av[2]["texto"] and "inc-7" in av[1]["texto"] and "d-9" in av[3]["texto"]
     assert all(a["origen_evento"] for a in av) and all(len(a["texto"]) <= 200 for a in av)
 
 
@@ -47,11 +47,11 @@ def test_eventos_raros_no_rompen(cli, cola_vacia):
              evento("pago.rechazado", {"importe_cent": 5}),                 # sin destinatario
              evento("pago.rechazado", {"pagador": ""}),
              evento("pago.rechazado", {"pagador": {"no": "es texto"}}),
-             evento("pago.rechazado", {"pagador": "x" * 500, "texto": "y" * 900})]
+             evento("pago.rechazado", {"pagador": "x" * 500, "id": "y" * 900})]
     for ev in raros:
         assert cli.post("/v1/eventos", json=ev, headers=SERV).status_code == 200
     av = avisos()
-    assert len(av) == 1 and len(av[0]["destinatario"]) == 200 and len(av[0]["texto"]) == 200
+    assert len(av) == 1 and len(av[0]["destinatario"]) == 200 and len(av[0]["texto"]) <= 200
     falta = {"id": "a", "tipo": "x", "origen": "y"}                         # sin «datos»
     assert cli.post("/v1/eventos", json=falta, headers=SERV).status_code == 400
 

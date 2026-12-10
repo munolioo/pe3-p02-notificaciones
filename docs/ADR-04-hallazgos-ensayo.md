@@ -11,11 +11,11 @@ proxy TCP lento, Identidad caída al reiniciar una réplica, tokens con `kid` in
 | Evento con `id: null` | SQLite admite NULL en una PK de texto: el repetido NO se deduplica | ídem | `app/main.py` |
 | 404 de ruta y 405 | `{"detail": …}`, fuera del contrato | manejador de `StarletteHTTPException` | `app/main.py` |
 | `DEFAULT unixepoch('subsec')` | con SQLite < 3.42 (Debian bookworm) devuelve NULL → **todos los POST 500** | la hora se pone desde Python | `app/dominio.py` |
-| Formato de `ciudad.json` desconocido | si no lo entendemos, no encontramos Identidad → **401 a todo** | lectura flexible (plano, anidado, lista, P01…P08, sin `http://`) y nunca tumba el arranque | `app/config.py` |
+| Formato de `ciudad.json` desconocido | si no lo entendemos, no encontramos Identidad → **401 a todo** | Al final, **no**: el formato lo define el `config.py` del profesor (`{"identidad": url, …}`), así que su `ciudad.json` encajará. Volvimos a su versión (10/12) | — |
 | Réplica reiniciada con Identidad caída | sin claves → **401 a todo** | copia en disco de las últimas claves buenas | `app/comun/auth.py` |
-| Caché de claves caducada con Identidad lenta | parones de 2 s para TODAS las peticiones (cerrojo) | servir lo viejo y refrescar en segundo plano | `app/comun/auth.py` |
+| Caché de claves caducada con Identidad lenta | parones de 2 s para TODAS las peticiones (cerrojo) | solo un hilo va a Identidad; los demás siguen con las claves que hay (`acquire(blocking=False)`) | `app/comun/auth.py` |
 | Tokens con `kid` inventado | cada uno obligaba a ir a Identidad | como mucho una recarga forzada cada 10 s | `app/comun/auth.py` |
-| Outbox en los 4 procesos de la API, de uno en uno | 20 eventos/s y cada uno enviado hasta 4 veces: 7.200 pendientes | lo envía solo el trabajador (`ENVIO_EVENTOS=0` en la API), lotes de 100 en 8 hilos | `app/comun/eventos.py` |
+| Outbox en los 4 procesos de la API, de uno en uno | 20 eventos/s y cada uno enviado hasta 4 veces: 7.200 pendientes | lo envía solo el trabajador (`ENVIO_EVENTOS=0` en la API), lotes de 100 y sin dormir si quedan más; el cuello de botella real era el de la fila siguiente | `app/comun/eventos.py` |
 | `httpx.request()` crea un cliente por llamada | ~10 eventos/s y frenazos de ~300 ms (certificados TLS + GIL) | un cliente HTTP compartido con conexiones reutilizadas | `app/comun/cliente.py`, `auth.py` |
 | `/salud/listo` en el grupo de hilos | la sonda podría hacer cola detrás de los POST | `async def` (un `SELECT 1` en WAL no espera) | `app/main.py` |
 | Redirección 307 de `/v1/notificaciones/` | detrás de nginx apuntaría a `http://api/…` | `proxy_set_header Host $host` | `nginx.conf` |
@@ -77,3 +77,11 @@ Lo sabemos y lo dejamos dicho aquí para que el profesor lo vea sin buscarlo. So
 | Evento con `canal` lista u objeto → 500 (y el emisor lo reintentaba siempre) | `canal` solo si es texto | `test_evento_con_canal_raro_no_da_500` (falla con el código anterior) |
 | `.env.example` traía `IDENTIDAD_URL` de la identidad falsa: copiado tal cual en la ciudad, **401 a todo** | vacía por defecto; el CI y el README la añaden solo en local | — |
 | Turno del outbox (10 s) más corto que un lote lento (~26 s) | 30 s | — |
+
+## Simplificación (10/12): que el código se entienda como el de la plantilla
+
+Tras la revisión quitamos lo que no podíamos justificar frente a su complejidad (líneas de código sin comentarios,
+plantilla → nuestro): `config.py` 78 → **16** (igual que la plantilla salvo una línea), `auth.py` 107 → 84 (sin hilo
+en segundo plano), `db.py` 91 → 72 (sin espera propia, ver ADR-03), `eventos.py` 71 → 62 (sin grupo de 8 hilos),
+`dominio.py` 242 → 222 (sin sinónimos de prioridad, textos de evento fijos, panel sin gráfica). Todo sigue en verde:
+80 pruebas, conformidad 40/40, caos 10/10, ensayo 18/18 y, con Docker, humo, carga y ataque 18/18.

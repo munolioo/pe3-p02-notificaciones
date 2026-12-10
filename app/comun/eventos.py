@@ -6,7 +6,6 @@ import os
 import threading
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from app import config
@@ -32,30 +31,19 @@ def registrar_recibido(c, evento: dict) -> bool:
     return cur.rowcount == 1
 
 
-LOTE_OUTBOX = int(os.environ.get("LOTE_OUTBOX", "100"))
-_envios = ThreadPoolExecutor(8, thread_name_prefix="outbox")
-
-
-def _enviar_uno(f) -> bool:
-    try:
-        r = cliente.llamar(f["destino"], "POST", "/v1/eventos", json=json.loads(f["cuerpo"]),
-                           clave=f["id"], intentos=1)
-        return r.status_code < 300
-    except Exception:
-        return False
-
-
 def _enviar_pendientes() -> int:
-    """P02: lotes de 100, 8 envíos en paralelo y UNA transacción para apuntar los resultados.
-    Antes: 20 por segundo, de uno en uno (con 7.600 avisos quedaron 7.200 eventos pendientes en el ensayo)."""
+    # P02: lotes de 100 (la plantilla, 20). Devuelve cuántos ha tratado para no dormir si quedan más.
     with db.lectura() as c:
-        filas = c.execute("SELECT * FROM outbox WHERE enviado=0 AND proximo<=? ORDER BY rowid LIMIT ?",
-                          (time.time(), LOTE_OUTBOX)).fetchall()
-    if not filas:
-        return 0
-    resultados = list(_envios.map(_enviar_uno, filas))
-    with db.transaccion() as c:
-        for f, ok in zip(filas, resultados):
+        filas = c.execute("SELECT * FROM outbox WHERE enviado=0 AND proximo<=? ORDER BY rowid LIMIT 100",
+                          (time.time(),)).fetchall()
+    for f in filas:
+        try:
+            r = cliente.llamar(f["destino"], "POST", "/v1/eventos", json=json.loads(f["cuerpo"]),
+                               clave=f["id"], intentos=1)
+            ok = r.status_code < 300
+        except Exception:
+            ok = False
+        with db.transaccion() as c:
             if ok:
                 c.execute("UPDATE outbox SET enviado=1 WHERE id=?", (f["id"],))
             else:
@@ -79,7 +67,7 @@ def arrancar_envio(intervalo: float = 1.0, forzar: bool = False, puede=None):
                     n = _enviar_pendientes()
             except Exception as e:                 # nunca dejar morir el hilo
                 log.warning("outbox: %s", e)
-            time.sleep(0.05 if n >= LOTE_OUTBOX else intervalo)
+            time.sleep(0.05 if n == 100 else intervalo)    # P02: si quedan más, seguir
     threading.Thread(target=bucle, daemon=True, name="outbox").start()
 
 

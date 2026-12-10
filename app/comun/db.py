@@ -2,7 +2,6 @@
 Para nota: cambiadlo por PostgreSQL (una base de datos de red, sesión 9)."""
 import contextlib
 import os
-import random
 import sqlite3
 import threading
 import time
@@ -59,33 +58,13 @@ def _descartar():
             pass
 
 
-def _empezar(c, plazo: float = 10.0):
-    """BEGIN IMMEDIATE con espera propia: reintenta cada 1-2 ms. El manejador de SQLite duerme cada vez más
-    (hasta 100 ms) aunque el cerrojo se libere en 1 ms, y con 3 procesos compitiendo hundía el rendimiento."""
-    c.execute("PRAGMA busy_timeout=0")
-    try:
-        fin = time.monotonic() + plazo
-        while True:
-            try:
-                c.execute("BEGIN IMMEDIATE")
-                return
-            except sqlite3.OperationalError as e:
-                if "locked" not in str(e) and "busy" not in str(e):
-                    raise
-                if time.monotonic() > fin:
-                    raise
-                time.sleep(random.uniform(0.001, 0.002))
-    finally:
-        c.execute("PRAGMA busy_timeout=10000")
-
-
 @contextlib.contextmanager
 def transaccion():
     """Todo lo de dentro, o nada. BEGIN IMMEDIATE: una escritura cada vez, sin carreras (sesión 7)."""
     with _escritores:
         c = _conexion()
         try:
-            _empezar(c)
+            c.execute("BEGIN IMMEDIATE")
         except sqlite3.Error:
             _descartar()
             raise
