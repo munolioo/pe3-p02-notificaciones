@@ -17,7 +17,8 @@ Con Docker (igual que en la máquina de la ciudad):
 
 ```bash
 cp .env.example .env
-docker compose --profile dev up -d --build      # nginx :80 + 2 réplicas + trabajador + identidad falsa :9000
+echo "IDENTIDAD_URL=http://identidad-falsa:9000" >> .env   # SOLO en local
+docker compose --profile dev up -d --build      # nginx :80 + 2 réplicas + 2 trabajadores + identidad falsa :9000
 python -m pruebas.humo                           # prueba de humo a través de nginx
 ```
 
@@ -25,7 +26,7 @@ Sin Docker (Windows, PowerShell):
 
 ```powershell
 python -m venv .venv; .venv\Scripts\Activate.ps1; pip install -r requirements.txt
-python -m pytest -q                  # 71 pruebas unitarias, de contrato y de entradas incorrectas
+python -m pytest -q                  # 82 pruebas unitarias, de contrato y de entradas incorrectas
 python -m pruebas.conformidad        # 40 comprobaciones contra procesos reales (2 réplicas, trabajador, identidad)
 python -m pruebas.caos 2000          # prueba de caos propia: kill -9 durante la carga + invariantes
 python -m pruebas.escalones 10       # carga por escalones: dónde está el techo
@@ -86,7 +87,7 @@ git clone <repo> && cd <repo>
 cp .env.example .env            # SERVICIO_CLAVE=<la del profesor>, CIUDAD_JSON=/ciudad/ciudad.json, IDENTIDAD_URL vacía
 cp /ruta/ciudad.json ciudad/ciudad.json
 docker compose up -d --build    # SIN --profile dev
-docker compose ps               # api ×2, trabajador y lb «healthy»
+docker compose ps               # api ×2 y trabajador ×2 «healthy» (lb no tiene healthcheck: «Up»)
 ```
 
 Nunca `docker compose down -v` (borra los datos). Restaurar una copia: `docker compose stop api trabajador`,

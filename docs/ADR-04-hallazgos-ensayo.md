@@ -55,3 +55,25 @@ reiniciada: 20/20 tokens aceptados; `down`/`up`: datos intactos; copia `integrit
 
 **Desde una sola IP, nginx deja pasar ~50 peticiones/s a `/v1`** (límite S10 de la plantilla) y el resto recibe
 429 en JSON con `Retry-After`. Es un rechazo controlado, no una caída: CPU de las réplicas < 1 %.
+
+## Por qué tocamos `app/main.py` (la plantilla dice «no se toca»)
+
+Lo sabemos y lo dejamos dicho aquí para que el profesor lo vea sin buscarlo. Son cuatro cambios, marcados con
+«P02» en el código, y cada uno corrige un fallo que medimos; ninguno cambia el contrato común:
+
+| Cambio | Fallo que corrige (con la plantilla tal cual) | Prueba |
+|---|---|---|
+| Validar `id`, `tipo`, `origen` (texto de 1–200) y `datos` (objeto) en `/v1/eventos` | `id` lista → **500**; `id: null` → el repetido no se deduplicaba | `tests/test_entradas_malas.py` |
+| 404 y 405 con `{error, detalle}` | salían como `{"detail": …}`, fuera del contrato común | ídem |
+| `/salud/listo` y `/salud/vivo` como `async` | la sonda hacía cola detrás de los POST en el grupo de hilos | `pruebas/ensayo.py` (1) |
+| `/salud/listo` lee una tabla (`turnos`) en vez de `SELECT 1` | con la conexión reutilizada, `SELECT 1` no tocaba el fichero: un disco roto seguía en 200 | revisión del 10/12 |
+
+## Revisión del 10/12 (auditoría independiente del código)
+
+| Hallazgo | Arreglo | Prueba |
+|---|---|---|
+| La copia por trozos (`pages=256`) se reiniciaba con cada escritura de otra conexión: con carga continua **no terminaba** (comprobado: > 20 s sin acabar) y el trabajador dejaba de entregar | copia en un solo paso (foto dentro de una transacción de lectura; en WAL no bloquea a los escritores) | `test_copia_termina_con_escrituras_continuas` (falla con el código anterior) |
+| La auditoría hacía varios SELECT en autocommit: cada uno veía un momento distinto | todas dentro de una transacción de lectura (una sola foto); `aceptadas_cuadran` se calcula (total de filas = suma de estados) en vez de ser `True` fijo | `test_auditoria_cuadra_mientras_el_trabajador_entrega` (no reproduce el fallo antiguo: la ventana es muy pequeña en un solo proceso) |
+| Evento con `canal` lista u objeto → 500 (y el emisor lo reintentaba siempre) | `canal` solo si es texto | `test_evento_con_canal_raro_no_da_500` (falla con el código anterior) |
+| `.env.example` traía `IDENTIDAD_URL` de la identidad falsa: copiado tal cual en la ciudad, **401 a todo** | vacía por defecto; el CI y el README la añaden solo en local | — |
+| Turno del outbox (10 s) más corto que un lote lento (~26 s) | 30 s | — |

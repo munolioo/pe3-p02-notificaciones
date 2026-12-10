@@ -20,11 +20,11 @@ Las pruebas se ejecutan con `python -m pytest -q` (unitarias) y `python -m prueb
 ## Cifras del laboratorio (portátil Windows, sin Docker; la buena será la de la máquina)
 
 - Caos con 2.000 avisos, `kill -9` de las 2 réplicas (por turnos), del trabajador y del receptor: 10/10 invariantes OK.
-  0 inversiones de prioridad (unas 200 altas llegaron con cola; un trabajador FIFO daría ~3.000). Dos rondas seguidas.
+  0 inversiones de prioridad (unas 200 altas llegaron con cola; cambiando a mano el `ORDER BY` por FIFO, la misma prueba contó 2.951). Dos rondas seguidas.
 - Carga por escalones (80 % POST, 20 % buzón): ~375 peticiones/s con 5–10 clientes, p99 de 23–55 ms. Desde 40
   clientes, el generador de carga y el servicio se pisan la CPU del portátil y Windows reintenta conexiones TCP
   (p99 de 3 s en el cliente, ~0,5 s en el servidor): esa parte no es representativa.
-- El trabajador solo: ~18.000 avisos entregados por segundo.
+- Un trabajador solo: ~18.000 avisos entregados por segundo (`python -m pruebas.velocidad_trabajador 20000`).
 - Hallazgo: con la plantilla tal cual, el POST llegaba a 5 s de p99 con 32 clientes → ADR-03.
 
 ## Simulación del ensayo (10 de diciembre, en local)

@@ -1,4 +1,5 @@
 """Eventos consumidos (S8), analítica MapReduce (S12) y copias de seguridad (S9)."""
+import pytest
 import sqlite3
 import uuid
 
@@ -124,3 +125,67 @@ def test_copias_rota_las_viejas(tmp_path, monkeypatch):
     assert [p.split("copia-")[1] for p in copias.listar(str(tmp_path))] == \
            ["20261203-000000.db", "20261204-000000.db", "20261205-000000.db"]
     assert config.DB_RUTA                     # la base de datos original sigue en su sitio
+
+
+# --- Arreglos de la revisión del 10/12 --------------------------------------------------------------------
+
+def test_copia_termina_con_escrituras_continuas(cli, cola_vacia, tmp_path):
+    """Por trozos (pages=256), cada escritura de otra conexión reiniciaba la copia: con carga no acababa nunca."""
+    import threading
+    import time
+    con = sqlite3.connect(config.DB_RUTA, timeout=10)
+    con.executemany("INSERT INTO notificaciones (id, emisor, destinatario, canal, texto, prioridad, peso, estado,"
+                    " intentos, creado) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    [(uuid.uuid4().hex, "servicio-x", "u", "sms", "x" * 200, "normal", 1, "fallida", 5, time.time())
+                     for _ in range(30_000)])          # varios MB: muchos trozos de 256 páginas
+    con.commit()
+    parar = threading.Event()
+
+    def escritor():
+        w = sqlite3.connect(config.DB_RUTA, timeout=10)
+        while not parar.is_set():
+            w.execute("UPDATE turnos SET hasta=hasta WHERE 0")      # escritura real que no cambia nada
+            w.execute("INSERT OR REPLACE INTO turnos (nombre, dueno, hasta) VALUES ('prueba', 'x', ?)", (time.time(),))
+            w.commit()
+            time.sleep(0.002)
+        w.close()
+    hilo = threading.Thread(target=escritor, daemon=True)
+    hilo.start()
+    resultado = {}
+    copia = threading.Thread(target=lambda: resultado.update(f=copias.hacer(str(tmp_path), conservar=2)), daemon=True)
+    t = time.time()
+    copia.start()
+    copia.join(timeout=20)
+    parar.set()
+    hilo.join()
+    con.execute("DELETE FROM turnos WHERE nombre='prueba'"); con.commit(); con.close()
+    assert "f" in resultado, "la copia no terminó en 20 s con escrituras continuas"
+    assert time.time() - t < 20
+    assert sqlite3.connect(resultado["f"]).execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+@pytest.mark.parametrize("canal", [["sms"], {"a": 1}, 7, None, "fax"])
+def test_evento_con_canal_raro_no_da_500(cli, cola_vacia, canal):
+    r = cli.post("/v1/eventos", json=evento("sesion.sospechosa", {"usuario": "ana", "canal": canal}), headers=SERV)
+    assert r.status_code == 200, r.text
+    assert avisos()[-1]["canal"] == "push"
+
+
+def test_auditoria_cuadra_mientras_el_trabajador_entrega(cli, cola_vacia):
+    """Antes cada SELECT veía un momento distinto: con entregas en marcha salía «descuadrada» sin estarlo."""
+    import threading
+    for _ in range(400):
+        post_aviso(cli, destinatario="foto")
+    malas, parar = [], threading.Event()
+
+    def trabajar():
+        while not parar.is_set() and trabajador.una_vuelta(lote=5):
+            pass
+    hilo = threading.Thread(target=trabajar, daemon=True)
+    hilo.start()
+    while hilo.is_alive():
+        a = cli.get("/v1/auditoria", headers=INSPECTOR).json()
+        if not all(a["invariantes"].values()) or a["aceptadas"] != a["entregadas"] + a["fallidas"] + a["en_cola"]:
+            malas.append(a)
+    parar.set()
+    assert not malas, malas[:2]

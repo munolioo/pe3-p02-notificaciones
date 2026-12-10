@@ -30,6 +30,7 @@ jobs:
       - name: Arranque con una orden
         run: |
           cp .env.example .env
+          echo "IDENTIDAD_URL=http://identidad-falsa:9000" >> .env   # en local/CI, la identidad falsa
           docker compose config -q
           docker compose --profile dev up -d --build --wait --wait-timeout 120
           docker compose ps

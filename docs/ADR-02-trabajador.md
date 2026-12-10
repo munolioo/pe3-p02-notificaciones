@@ -22,8 +22,9 @@ y que cada aviso llegue al buzón como mucho una vez, con las altas antes que la
 - *Proceso aparte y no un hilo en la API:* hay 2 réplicas × 2 procesos de uvicorn; un hilo en cada uno serían
   4 trabajadores compitiendo por la misma cola y robando CPU a la API. Separado, se puede matar y reiniciar
   sin tocar la API, y si cae, la API sigue aceptando (la cola crece y la alerta salta).
-- *Un solo trabajador:* el cuello de botella es la escritura en SQLite (una cada vez); más trabajadores no
-  vaciarían la cola más rápido (S10: Amdahl). Medido: ~18.000 avisos por segundo él solo (20.000 avisos en 1,1 s), muy por encima de lo que acepta la API.
+- *Dos trabajadores, pero no por velocidad:* el cuello de botella es la escritura en SQLite (una cada vez); más
+  trabajadores no vaciarían la cola más rápido (S10: Amdahl). Hay dos porque `docker kill` no reinicia el
+  contenedor (ADR-04): si uno muere, el otro sigue. Las tareas únicas las hace el que tiene el turno (tabla `turnos`). Medido: ~18.000 avisos por segundo él solo (20.000 avisos en 1,1 s), muy por encima de lo que acepta la API.
 
 **Alternativas descartadas.** Una cola en memoria (se pierde al reiniciar y no se comparte entre réplicas);
 Redis o RabbitMQ (otra pieza que puede caer en una máquina de 2 vCPU, cuando la base de datos ya nos da

@@ -68,7 +68,7 @@ async def vivo():
 async def listo():
     try:
         with db.lectura() as c:
-            c.execute("SELECT 1").fetchone()
+            c.execute("SELECT COUNT(*) FROM turnos").fetchone()     # P02: lee el fichero de verdad (SELECT 1 no)
     except Exception as e:
         raise HTTPException(503, {"error": "no_listo", "detalle": f"base de datos: {e}"}, headers={"Retry-After": "5"})
     return {"estado": "listo", "dependencias": {d: cliente.circuito(d).estado for d in dominio.DEPENDENCIAS}}

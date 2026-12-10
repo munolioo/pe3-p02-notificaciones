@@ -9,6 +9,7 @@ transaccional). Se escribe con otro nombre y se renombra con os.replace: nunca q
 import glob
 import os
 import shutil
+import socket
 import sqlite3
 import sys
 import time
@@ -23,11 +24,14 @@ def hacer(directorio: str = None, conservar: int = None) -> str:
     directorio, conservar = directorio or DIR, conservar or CONSERVAR
     os.makedirs(directorio, exist_ok=True)
     final = os.path.join(directorio, time.strftime("copia-%Y%m%d-%H%M%S.db"))
-    tmp = f"{final}.{os.getpid()}.tmp"                          # único aunque haya dos trabajadores
+    tmp = f"{final}.{socket.gethostname()}-{os.getpid()}.tmp"   # único aunque haya dos contenedores (pid 1 en ambos)
     origen = sqlite3.connect(config.DB_RUTA, timeout=10)
     destino = sqlite3.connect(tmp)
     try:
-        origen.backup(destino, pages=256, sleep=0.005)          # por trozos: no bloquea a los escritores
+        # En UN paso (pages=-1): copia una foto dentro de una transacción de lectura (en WAL no bloquea a los
+        # escritores). Por trozos, cada escritura de otra conexión REINICIABA la copia: con carga continua
+        # no terminaba nunca y el trabajador que la hacía dejaba de entregar.
+        origen.backup(destino)
     finally:
         destino.close()
         origen.close()

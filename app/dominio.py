@@ -13,6 +13,7 @@ interna con trabajadores separada de la API»). Invariantes (auditoría):
   · cada aviso, como mucho una vez en el buzón (PRIMARY KEY + misma transacción que el cambio de estado)
   · prioridad alta antes que normal (la cola se lee ORDER BY peso DESC, creado)
 """
+import contextlib
 import json
 import logging
 import os
@@ -135,17 +136,32 @@ def ver_analitica(u: dict = Depends(auth.con_rol("inspector"))):
 
 
 # ───────────── auditoría (contrato común) e invariantes
+@contextlib.contextmanager
+def _foto(c):
+    """Todas las consultas dentro de UNA transacción de lectura: en WAL ven la misma foto de la base de datos
+    (en autocommit cada SELECT veía un momento distinto y, con el trabajador entregando, la auditoría podía
+    salir descuadrada sin estarlo). No bloquea a los escritores."""
+    c.execute("BEGIN")
+    try:
+        yield c
+    finally:
+        c.execute("COMMIT")
+
+
 def auditoria(c) -> dict:
-    cuenta = dict(c.execute("SELECT estado, COUNT(*) FROM notificaciones GROUP BY estado").fetchall())
+    with _foto(c):
+        total = c.execute("SELECT COUNT(*) FROM notificaciones").fetchone()[0]
+        cuenta = dict(c.execute("SELECT estado, COUNT(*) FROM notificaciones GROUP BY estado").fetchall())
+        en_buzon = c.execute("SELECT COUNT(*) FROM buzon").fetchone()[0]
+        sin_buzon = c.execute("SELECT COUNT(*) FROM notificaciones n WHERE estado='enviada' AND NOT EXISTS"
+                              " (SELECT 1 FROM buzon b WHERE b.notificacion_id=n.id)").fetchone()[0]
+        buzon_sin_enviar = c.execute("SELECT COUNT(*) FROM buzon b JOIN notificaciones n ON n.id=b.notificacion_id"
+                                     " WHERE n.estado<>'enviada'").fetchone()[0]
     en_cola, enviadas, fallidas = (cuenta.get(k, 0) for k in ("en_cola", "enviada", "fallida"))
-    en_buzon = c.execute("SELECT COUNT(*) FROM buzon").fetchone()[0]
-    sin_buzon = c.execute("SELECT COUNT(*) FROM notificaciones n WHERE estado='enviada' AND NOT EXISTS"
-                          " (SELECT 1 FROM buzon b WHERE b.notificacion_id=n.id)").fetchone()[0]
-    buzon_sin_enviar = c.execute("SELECT COUNT(*) FROM buzon b JOIN notificaciones n ON n.id=b.notificacion_id"
-                                 " WHERE n.estado<>'enviada'").fetchone()[0]
-    return {"aceptadas": en_cola + enviadas + fallidas, "entregadas": enviadas, "fallidas": fallidas,
+    return {"aceptadas": total, "entregadas": enviadas, "fallidas": fallidas,
             "en_cola": en_cola, "en_buzon": en_buzon,
-            "invariantes": {"aceptadas_cuadran": True,          # por construcción: cada aviso tiene un único estado
+            # aceptadas = TODAS las filas; si apareciera un estado inesperado, esto saldría False
+            "invariantes": {"aceptadas_cuadran": total == en_cola + enviadas + fallidas,
                             "buzon_igual_entregadas": en_buzon == enviadas and sin_buzon == 0 and buzon_sin_enviar == 0},
             "eventos_pendientes": eventos.pendientes()}
 
@@ -195,7 +211,7 @@ def al_recibir_evento(c, evento: dict):
         log.warning("evento sin destinatario", extra={"extra_json": {"tipo": tipo, "evento": evento.get("id")}})
         return
     prioridad, plantilla = EVENTOS[tipo]
-    canal = datos.get("canal") if datos.get("canal") in CANALES else "push"
+    canal = datos.get("canal") if isinstance(datos.get("canal"), str) and datos["canal"] in CANALES else "push"
     encolar(c, str(evento.get("origen") or "desconocido")[:200], dest, canal, _texto(tipo, plantilla, datos),
             prioridad, origen_evento=str(evento["id"]))
 
@@ -203,11 +219,12 @@ def al_recibir_evento(c, evento: dict):
 # ───────────── estado de la cola, alerta y panel (R4)
 def estado_cola(c) -> dict:
     ahora = time.time()
-    por_peso = dict(c.execute("SELECT peso, COUNT(*) FROM notificaciones WHERE estado='en_cola' GROUP BY peso"))
-    vieja_alta = c.execute("SELECT MIN(creado) FROM notificaciones WHERE estado='en_cola' AND peso=2").fetchone()[0]
-    vieja = c.execute("SELECT MIN(creado) FROM notificaciones WHERE estado='en_cola'").fetchone()[0]
-    ultimo_min = c.execute("SELECT COUNT(*) FROM notificaciones WHERE estado='enviada' AND entregado>?",
-                           (ahora - 60,)).fetchone()[0]
+    with _foto(c):
+        por_peso = dict(c.execute("SELECT peso, COUNT(*) FROM notificaciones WHERE estado='en_cola' GROUP BY peso"))
+        vieja_alta = c.execute("SELECT MIN(creado) FROM notificaciones WHERE estado='en_cola' AND peso=2").fetchone()[0]
+        vieja = c.execute("SELECT MIN(creado) FROM notificaciones WHERE estado='en_cola'").fetchone()[0]
+        ultimo_min = c.execute("SELECT COUNT(*) FROM notificaciones WHERE estado='enviada' AND entregado>?",
+                               (ahora - 60,)).fetchone()[0]
     en_cola = sum(por_peso.values())
     espera_alta = round(ahora - vieja_alta, 1) if vieja_alta else 0.0
     motivos = []

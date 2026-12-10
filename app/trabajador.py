@@ -150,7 +150,7 @@ def _parada(*_):
 def bucle():
     registro.configurar()
     db.crear_esquema(dominio.ESQUEMA)
-    eventos.arrancar_envio(forzar=True, puede=lambda: turno("outbox", 10, renovar=True))   # solo el del turno
+    eventos.arrancar_envio(forzar=True, puede=lambda: turno("outbox", 30, renovar=True))   # solo el del turno
     signal.signal(signal.SIGTERM, _parada)
     signal.signal(signal.SIGINT, _parada)
     log.info("trabajador arrancado", extra={"extra_json": {"lote": LOTE, "fallo_pct": FALLO_PCT}})
