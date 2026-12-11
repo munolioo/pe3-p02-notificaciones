@@ -10,7 +10,7 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 
 | Grupo | Qué nos manda | Estado | Rama / commit |
 |---|---|---|---|
-| P01 Identidad | evento `sesion.sospechosa`; además emite y firma los tokens | ⏳ sin respuesta | — |
+| P01 Identidad | evento `sesion.sospechosa`; además emite y firma los tokens | ✅ acordado 11/12 (quedan dudas abajo) | `acuerdo/p01-identidad` |
 | P03 Pagos | `POST` y evento `pago.rechazado` | ⏳ sin respuesta | — |
 | P04 Banco | solo `POST` | ✅ acordado 11/12 | `acuerdo/p04-banco` · `2db5560` |
 | P05 Hacienda | solo evento `declaracion.resuelta` | ✅ acordado 11/12 | `acuerdo/p05-p08` · `a05bcc5` |
@@ -22,11 +22,11 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 
 ### A otros grupos
 
-- **P01 Identidad**
-  - En `sesion.sospechosa`, ¿en qué campo de `datos` va el usuario? (Proponemos `destinatario` con el `sub`.)
-  - ¿Solo por evento o también por `POST /v1/notificaciones`?
-  - ¿Los tokens llevan `kid` en la cabecera y el claim `rol`? (Sin `kid` damos 401.)
-  - ¿Les han llegado nuestras credenciales (`servicio-notificaciones`, rol `servicio`) y ya las tienen dadas de alta?
+- **P01 Identidad** (contestado el 11/12: usuario en `datos.usuario`, JWKS con `kid`, `POST /v1/tokens`, tokens de 15 min, claves rotadas a menudo)
+  - ⚠️ Dijeron que subirán **las credenciales de todos los grupos a GitHub**: pedirles que no (regla 12 y «la clave de servicio no se comparte»). Si ya lo han hecho, cambiar nuestra clave.
+  - ¿Solo por evento o también por `POST /v1/notificaciones`? (Si es por las dos vías, el mismo aviso llegaría dos veces.)
+  - `expira_en` de `POST /v1/tokens`: ¿son segundos (900) o una fecha? Nosotros lo tratamos como segundos.
+  - Al rotar, ¿las claves anteriores **siguen publicadas en el JWKS** esos 15 min? Si las quitan, sus tokens nos darán 401 aunque no hayan caducado.
   - ¿Pueden crear un usuario ciudadano de prueba para comprobar el buzón juntos?
 - **P03 Pagos**
   - En `pago.rechazado` solo tienen `pagador_iban`: ¿pueden mandar el `sub` del pagador en `datos.destinatario`? Si no, el aviso se descarta.
@@ -82,3 +82,4 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | 11/12 | `acuerdo/p05-p08` → `develop` (`23d752b`) | `ciudad.json` fuera de Git; acuerdos con P05 (`declaracion.resuelta`) y P08 (`incidente.asignado`) |
 | 11/12 | `acuerdo/p04-banco` → `develop` (`d880cd0`) | Acuerdo con P04: avisos por `POST`; se acepta el canal `app` como `push` |
 | 11/12 | `docs/seguimiento` | Este fichero |
+| 11/12 | `acuerdo/p01-identidad` | Acuerdo con P01: `sesion.sospechosa` con `datos.usuario`; tokens de 15 min y rotación de claves (sin cambios de código: ya lo cubríamos) |

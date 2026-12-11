@@ -91,6 +91,7 @@ usuario puede abrir su buzón con su token). Un id de evento repetido → 200 `{
 
 | Grupo | Vía | Campos de `datos` | Prioridad | Fecha |
 |---|---|---|---|---|
+| P01 Identidad | evento `sesion.sospechosa` (vía `POST`: pendiente de confirmar). Además nos da los tokens: duran 15 min (renovamos 60 s antes) y rota las claves a menudo; las anteriores valen 15 min más (un `kid` nuevo nos hace recargar el JWKS) | `usuario` (el id de Identidad = `sub`) | alta | 11/12 |
 | P05 Hacienda | solo el evento `declaracion.resuelta` (outbox, reintenta hasta 2xx); sin `POST` | `destinatario` (sub), `declaracion` (id), `ejercicio`, `resultado` (`a_pagar`/`a_devolver`/`cero`), `importe_cent`; sin texto: lo ponemos nosotros | normal | 11/12 |
 | P08 Emergencias | evento `incidente.asignado` (outbox, reintentos); el `POST` directo solo para avisos distintos (nunca el mismo dos veces) | `llamante` (sub de quien registró el incidente), `incidente_id` | alta (en el evento y en el `POST`) | 11/12 |
 | P04 Banco | solo `POST /v1/notificaciones` (cuenta `servicio-banco`); `Idempotency-Key` = `banco-{id_movimiento}-{entrada\|salida}`, la misma en los reintentos y con el mismo cuerpo | `destinatario` = titular (sub), `texto` < 200 (lo ponen ellos), canal `push` (o `app`) | normal | 11/12 |

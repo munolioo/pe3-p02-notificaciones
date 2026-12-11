@@ -236,3 +236,11 @@ def test_acuerdo_p08_incidente_asignado(cli, cola_vacia):
     av = avisos()
     assert len(av) == 1 and av[0]["destinatario"] == "ciudadano-3" and av[0]["prioridad"] == "alta"
     assert "inc-0815" in av[0]["texto"]
+
+
+def test_acuerdo_p01_sesion_sospechosa(cli, cola_vacia):
+    """Formato acordado con P01 (README, «Acuerdos con otros grupos»)."""
+    ev = evento("sesion.sospechosa", {"usuario": "ciudadano-9"}, origen="identidad")
+    assert cli.post("/v1/eventos", json=ev, headers=SERV).json() == {"estado": "procesado"}
+    av = avisos()
+    assert len(av) == 1 and av[0]["destinatario"] == "ciudadano-9" and av[0]["prioridad"] == "alta"
