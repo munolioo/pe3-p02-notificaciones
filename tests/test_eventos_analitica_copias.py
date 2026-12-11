@@ -250,7 +250,7 @@ def test_acuerdo_p05_iban_no_verificado(cli, cola_vacia):
     """P05: si en 24 h no verifican el IBAN, llega otro evento de la misma declaración con un motivo."""
     base = {"destinatario": "ciudadano-7", "contribuyente": "ciudadano-7", "declaracion": "dec-2026-42",
             "ejercicio": 2025, "resultado": "a_devolver", "importe_cent": 31250}
-    for datos in (base, base | {"motivo": "iban_no_verificado"}, base | {"motivo": ["raro"]}):
+    for datos in (base, base | {"cobro_estado": "rechazado", "motivo": "iban_no_verificado"}, base | {"motivo": ["raro"]}):
         assert cli.post("/v1/eventos", json=evento("declaracion.resuelta", datos, "hacienda"), headers=SERV).status_code == 200
     textos = [a["texto"] for a in avisos()]
     assert len(textos) == 3 and all("dec-2026-42" in t and len(t) <= 200 for t in textos)

@@ -27,6 +27,8 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
   - `expira_en` de `POST /v1/tokens`: ¿son segundos (900) o una fecha? Nosotros lo tratamos como segundos.
   - Al rotar, ¿las claves anteriores **siguen publicadas en el JWKS** esos 15 min? Si las quitan, sus tokens nos darán 401 aunque no hayan caducado.
   - ¿Pueden crear un usuario ciudadano de prueba para comprobar el buzón juntos?
+- **P05 Hacienda**
+  - ¿Puede llegar `cobro_estado: "rechazado"` con otro `motivo` distinto de `iban_no_verificado`? Ahora mismo ese caso llevaría el texto normal («está resuelta»).
 - **P03 Pagos**
   - En `pago.rechazado` solo tienen `pagador_iban`: ¿pueden mandar el `sub` del pagador en `datos.destinatario`? Si no, el aviso se descarta.
   - ¿Avisan por las dos vías (`POST` y evento) del mismo pago? Proponemos solo el evento, para no duplicar.
@@ -83,3 +85,4 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | 11/12 | `docs/seguimiento` | Este fichero |
 | 11/12 | `acuerdo/p01-identidad` | Acuerdo con P01: `sesion.sospechosa` con `datos.usuario`; tokens de 15 min y rotación de claves (sin cambios de código: ya lo cubríamos) |
 | 11/12 | `acuerdo/p05-iban` | P05: el segundo `declaracion.resuelta` con `motivo: "iban_no_verificado"` lleva su propio texto (cuenta no verificada) |
+| 11/12 | `acuerdo/p05-cobro` | P05 añade `cobro_estado: "rechazado"` al evento del IBAN no verificado y manda `contribuyente` = `destinatario`, sin texto (sin cambios de código; prueba actualizada) |
