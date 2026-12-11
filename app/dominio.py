@@ -176,6 +176,9 @@ EVENTOS = {
     "pago.rechazado": ("normal", "Tu pago {id} ha sido rechazado."),
     "declaracion.resuelta": ("normal", "Tu declaración {id} está resuelta."),
 }
+# datos.motivo → otro texto (acordado con P05: el cobro o la devolución no se pudo hacer)
+TEXTO_MOTIVO = {"iban_no_verificado": "No hemos podido cobrar ni devolver tu declaración {id}: "
+                                      "la cuenta no está verificada. Revisa tu IBAN en Hacienda."}
 CLAVES_DESTINATARIO = ("destinatario", "usuario", "sub", "ciudadano", "titular", "pagador", "paciente",
                        "contribuyente", "afectado", "llamante", "cliente")
 CLAVES_REFERENCIA = ("id", "declaracion", "incidente_id")   # el id de lo avisado: P05 «declaracion», P08 «incidente_id»
@@ -199,6 +202,9 @@ def al_recibir_evento(c, evento: dict):
         log.warning("evento sin destinatario", extra={"extra_json": {"tipo": tipo, "evento": evento.get("id")}})
         return
     prioridad, plantilla = EVENTOS[tipo]
+    motivo = datos.get("motivo")
+    if isinstance(motivo, str) and motivo in TEXTO_MOTIVO:
+        plantilla = TEXTO_MOTIVO[motivo]
     canal = datos.get("canal") if isinstance(datos.get("canal"), str) and datos["canal"] in CANALES else "push"
     ref = next((datos[k] for k in CLAVES_REFERENCIA if datos.get(k)), "")
     texto = plantilla.format(id=str(ref)[:40])
