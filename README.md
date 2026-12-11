@@ -82,6 +82,15 @@ cola de eventos no se vaciaría nunca.
 | `docs/` | decisiones de diseño (ADR) | — |
 | `app/comun/idempotencia.py`, `proteccion.py`, `registro.py` | de la plantilla, sin tocar | — |
 
+## Acuerdos con otros grupos
+
+Lo que cada grupo nos manda y cómo lo tratamos. El destinatario es siempre el `sub` de Identidad (así el
+usuario puede abrir su buzón con su token). Un id de evento repetido → 200 `{"estado": "repetido"}`.
+
+| Grupo | Vía | Campos de `datos` | Prioridad | Fecha |
+|---|---|---|---|---|
+| P05 Hacienda | solo el evento `declaracion.resuelta` (outbox, reintenta hasta 2xx); sin `POST` | `destinatario` (sub), `declaracion` (id), `ejercicio`, `resultado` (`a_pagar`/`a_devolver`/`cero`), `importe_cent`; sin texto: lo ponemos nosotros | normal | 11/12 |
+
 ## Desplegar en la máquina de la ciudad
 
 ```bash

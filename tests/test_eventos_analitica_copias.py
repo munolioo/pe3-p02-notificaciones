@@ -216,3 +216,14 @@ def test_outbox_descarta_si_el_destino_lo_rechaza(cli, cola_vacia, monkeypatch):
             enviado, intentos = c.execute("SELECT enviado, intentos FROM outbox").fetchone()
         assert (enviado, intentos) == ((2, 0) if codigo == 404 else (0, 1))
     assert eventos.pendientes() == 1          # solo cuenta el 429 (pendiente de reintento)
+
+
+def test_acuerdo_p05_declaracion_resuelta(cli, cola_vacia):
+    """Formato acordado con P05 (README, «Acuerdos con otros grupos»)."""
+    ev = evento("declaracion.resuelta", {"destinatario": "ciudadano-7", "declaracion": "dec-2026-42", "ejercicio": 2025,
+                                         "resultado": "a_devolver", "importe_cent": 31250}, origen="hacienda")
+    for _ in range(2):                                                  # el reintento de su outbox → 200
+        assert cli.post("/v1/eventos", json=ev, headers=SERV).status_code == 200
+    av = avisos()
+    assert len(av) == 1 and av[0]["destinatario"] == "ciudadano-7" and av[0]["prioridad"] == "normal"
+    assert "dec-2026-42" in av[0]["texto"]
