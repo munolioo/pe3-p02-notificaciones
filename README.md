@@ -84,6 +84,8 @@ cola de eventos no se vaciaría nunca.
 
 ## Acuerdos con otros grupos
 
+Qué falta por acordar, preguntas pendientes y registro de cambios: [`docs/SEGUIMIENTO.md`](docs/SEGUIMIENTO.md).
+
 Lo que cada grupo nos manda y cómo lo tratamos. El destinatario es siempre el `sub` de Identidad (así el
 usuario puede abrir su buzón con su token). Un id de evento repetido → 200 `{"estado": "repetido"}`.
 
