@@ -13,7 +13,7 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | P01 Identidad | evento `sesion.sospechosa`; además emite y firma los tokens | ✅ acordado 11/12 | `acuerdo/p01-identidad`, `acuerdo/p01-tokens` |
 | P03 Pagos | `POST` y evento `pago.rechazado` | ⏳ sin respuesta | — |
 | P04 Banco | solo `POST` | ✅ acordado 11/12 | `acuerdo/p04-banco` · `2db5560` |
-| P05 Hacienda | solo evento `declaracion.resuelta` (también con `motivo: "iban_no_verificado"`) | ✅ acordado 11/12, ampliado 11/12 | `acuerdo/p05-p08` · `a05bcc5`, `acuerdo/p05-iban` |
+| P05 Hacienda | solo evento `declaracion.resuelta` (también con `motivo: "iban_no_verificado"`) | ✅ cerrado 11/12 (si añaden otro `motivo`, avisan antes con su texto) | `acuerdo/p05-p08` · `a05bcc5`, `acuerdo/p05-iban` |
 | P06 Hospital | `POST` | ⏳ sin respuesta | — |
 | P07 Aseguradora | nada (no tenemos relación) | — | — |
 | P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12 | `acuerdo/p05-p08` · `975f77d` |
@@ -24,8 +24,6 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 
 - **P01 Identidad** (contestado el 11/12: usuario en `datos.usuario`, JWKS con `kid`, `POST /v1/tokens`, tokens de 15 min, claves rotadas a menudo)
   - ¿Pueden crear un usuario ciudadano de prueba para comprobar el buzón juntos?
-- **P05 Hacienda**
-  - ¿Puede llegar `cobro_estado: "rechazado"` con otro `motivo` distinto de `iban_no_verificado`? Ahora mismo ese caso llevaría el texto normal («está resuelta»).
 - **P03 Pagos**
   - En `pago.rechazado` solo tienen `pagador_iban`: ¿pueden mandar el `sub` del pagador en `datos.destinatario`? Si no, el aviso se descarta.
   - ¿Avisan por las dos vías (`POST` y evento) del mismo pago? Proponemos solo el evento, para no duplicar.
@@ -84,3 +82,4 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | 11/12 | `acuerdo/p05-iban` | P05: el segundo `declaracion.resuelta` con `motivo: "iban_no_verificado"` lleva su propio texto (cuenta no verificada) |
 | 11/12 | `acuerdo/p05-cobro` | P05 añade `cobro_estado: "rechazado"` al evento del IBAN no verificado y manda `contribuyente` = `destinatario`, sin texto (sin cambios de código; prueba actualizada) |
 | 11/12 | `acuerdo/p01-tokens` | P01: solo por evento; las claves rotadas siguen 15 min en el JWKS; `iat`/`exp` en segundos UNIX → el token de servicio se renueva según su `exp` (antes dependía del formato de `expira_en`) |
+| 11/12 | `acuerdo/p05-cerrado` | P05 cierra: cada evento con un uuid nuevo (el segundo no se descarta como repetido) y de momento solo el motivo `iban_no_verificado` |
