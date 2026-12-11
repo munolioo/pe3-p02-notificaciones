@@ -37,7 +37,7 @@ DEPENDENCIAS = ["identidad"]
 # Prioridades: el contrato solo dice «texto de 1 a 200». La ficha habla de «alta (112, fraude)» y «normales».
 # Cualquier otro valor cuenta como normal (no damos 400: el contrato lo permite).
 PESOS = {"alta": 2, "112": 2, "fraude": 2, "normal": 1, "baja": 0}
-CANALES = {"sms", "correo", "email", "push"}         # otro canal → «fallida» (no hay proveedor para él)
+CANALES = {"sms", "correo", "email", "push", "app"}  # otro canal → «fallida» (no hay proveedor para él). «app» = push (P04)
 UMBRAL_COLA = int(os.environ.get("ALERTA_COLA", "1000"))
 UMBRAL_ESPERA_ALTA = float(os.environ.get("ALERTA_ESPERA_ALTA_S", "10"))
 LATIDO = os.environ.get("LATIDO", os.path.join(os.path.dirname(config.DB_RUTA) or ".", "latido_trabajador"))

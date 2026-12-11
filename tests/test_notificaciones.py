@@ -100,3 +100,16 @@ def test_auditoria_cuadra_tras_mezcla(cli, cola_vacia):
     a = auditoria(cli)
     assert a["aceptadas"] == 30 == a["entregadas"] + a["fallidas"] + a["en_cola"]
     assert a["en_cola"] > 0 and a["en_buzon"] == a["entregadas"]
+
+
+def test_acuerdo_p04_banco(cli, cola_vacia):
+    """Formato acordado con P04 (README, «Acuerdos con otros grupos»): una transferencia = dos avisos."""
+    for sentido, titular in (("salida", "ciudadano-1"), ("entrada", "ciudadano-2")):
+        campos = dict(destinatario=titular, canal="app", prioridad="normal",
+                      texto="Transferencia: 10,00 € (ES00BANC…)")
+        r1 = post_aviso(cli, sub="servicio-banco", clave=f"banco-mov-77-{sentido}", **campos)
+        r2 = post_aviso(cli, sub="servicio-banco", clave=f"banco-mov-77-{sentido}", **campos)   # reintento
+        assert r1.status_code == r2.status_code == 202 and r1.json()["id"] == r2.json()["id"]
+    trabajador.una_vuelta()
+    for titular in ("ciudadano-1", "ciudadano-2"):
+        assert cli.get(f"/v1/buzon/{titular}", headers=cab(titular)).json()["total"] == 1   # «app» se entrega

@@ -440,7 +440,7 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 200
-                  description: 'Canales con proveedor: sms, correo (o email) y push. Se acepta cualquier texto válido (202),
+                  description: 'Canales con proveedor: sms, correo (o email) y push (o app). Se acepta cualquier texto válido (202),
                     pero un canal sin proveedor acaba en estado «fallida» (motivo: canal desconocido), sin reintentos.'
                 texto:
                   type: string
