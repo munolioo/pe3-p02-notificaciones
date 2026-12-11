@@ -167,8 +167,9 @@ def auditoria(c) -> dict:
 
 
 # ───────────── eventos que consumimos
-# tipo → (prioridad, plantilla de texto). Los campos de «datos» se acuerdan con cada grupo; mientras tanto
-# buscamos el destinatario en los nombres más probables y nunca fallamos (un fallo haría reintentar al emisor).
+# tipo → (prioridad, plantilla de texto). Los campos de «datos» se acuerdan con cada grupo (README, «Acuerdos
+# con otros grupos»); mientras tanto buscamos el destinatario en los nombres más probables y nunca fallamos
+# (un fallo haría reintentar al emisor).
 EVENTOS = {
     "sesion.sospechosa": ("alta", "Inicio de sesión sospechoso en tu cuenta. Si no has sido tú, avisa."),
     "incidente.asignado": ("alta", "Emergencia 112: tu incidente {id} ya está asignado."),
@@ -177,6 +178,7 @@ EVENTOS = {
 }
 CLAVES_DESTINATARIO = ("destinatario", "usuario", "sub", "ciudadano", "titular", "pagador", "paciente",
                        "contribuyente", "afectado", "llamante", "cliente")
+CLAVES_REFERENCIA = ("id", "declaracion", "incidente_id")   # el id de lo avisado: P05 «declaracion», P08 «incidente_id»
 
 
 def _destinatario(datos: dict) -> str | None:
@@ -198,7 +200,8 @@ def al_recibir_evento(c, evento: dict):
         return
     prioridad, plantilla = EVENTOS[tipo]
     canal = datos.get("canal") if isinstance(datos.get("canal"), str) and datos["canal"] in CANALES else "push"
-    texto = plantilla.format(id=str(datos.get("id", ""))[:40])
+    ref = next((datos[k] for k in CLAVES_REFERENCIA if datos.get(k)), "")
+    texto = plantilla.format(id=str(ref)[:40])
     encolar(c, str(evento.get("origen") or "desconocido")[:200], dest, canal, texto, prioridad,
             origen_evento=str(evento["id"]))
 
