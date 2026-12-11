@@ -13,7 +13,7 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | P01 Identidad | evento `sesion.sospechosa`; además emite y firma los tokens | ✅ acordado 11/12 (quedan dudas abajo) | `acuerdo/p01-identidad` |
 | P03 Pagos | `POST` y evento `pago.rechazado` | ⏳ sin respuesta | — |
 | P04 Banco | solo `POST` | ✅ acordado 11/12 | `acuerdo/p04-banco` · `2db5560` |
-| P05 Hacienda | solo evento `declaracion.resuelta` | ✅ acordado 11/12 | `acuerdo/p05-p08` · `a05bcc5` |
+| P05 Hacienda | solo evento `declaracion.resuelta` (también con `motivo: "iban_no_verificado"`) | ✅ acordado 11/12, ampliado 11/12 | `acuerdo/p05-p08` · `a05bcc5`, `acuerdo/p05-iban` |
 | P06 Hospital | `POST` | ⏳ sin respuesta | — |
 | P07 Aseguradora | nada (no tenemos relación) | — | — |
 | P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12 | `acuerdo/p05-p08` · `975f77d` |
@@ -23,7 +23,6 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 ### A otros grupos
 
 - **P01 Identidad** (contestado el 11/12: usuario en `datos.usuario`, JWKS con `kid`, `POST /v1/tokens`, tokens de 15 min, claves rotadas a menudo)
-  - ⚠️ Dijeron que subirán **las credenciales de todos los grupos a GitHub**: pedirles que no (regla 12 y «la clave de servicio no se comparte»). Si ya lo han hecho, cambiar nuestra clave.
   - ¿Solo por evento o también por `POST /v1/notificaciones`? (Si es por las dos vías, el mismo aviso llegaría dos veces.)
   - `expira_en` de `POST /v1/tokens`: ¿son segundos (900) o una fecha? Nosotros lo tratamos como segundos.
   - Al rotar, ¿las claves anteriores **siguen publicadas en el JWKS** esos 15 min? Si las quitan, sus tokens nos darán 401 aunque no hayan caducado.
@@ -83,3 +82,4 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | 11/12 | `acuerdo/p04-banco` → `develop` (`d880cd0`) | Acuerdo con P04: avisos por `POST`; se acepta el canal `app` como `push` |
 | 11/12 | `docs/seguimiento` | Este fichero |
 | 11/12 | `acuerdo/p01-identidad` | Acuerdo con P01: `sesion.sospechosa` con `datos.usuario`; tokens de 15 min y rotación de claves (sin cambios de código: ya lo cubríamos) |
+| 11/12 | `acuerdo/p05-iban` | P05: el segundo `declaracion.resuelta` con `motivo: "iban_no_verificado"` lleva su propio texto (cuenta no verificada) |
