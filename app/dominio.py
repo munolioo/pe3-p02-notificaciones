@@ -178,6 +178,7 @@ EVENTOS = {
 }
 CLAVES_DESTINATARIO = ("destinatario", "usuario", "sub", "ciudadano", "titular", "pagador", "paciente",
                        "contribuyente", "afectado", "llamante", "cliente")
+CLAVES_REFERENCIA = ("id", "declaracion", "incidente_id")   # el id de lo avisado: P05 «declaracion», P08 «incidente_id»
 
 
 def _destinatario(datos: dict) -> str | None:
@@ -199,7 +200,7 @@ def al_recibir_evento(c, evento: dict):
         return
     prioridad, plantilla = EVENTOS[tipo]
     canal = datos.get("canal") if isinstance(datos.get("canal"), str) and datos["canal"] in CANALES else "push"
-    ref = datos.get("id") or datos.get("declaracion") or ""        # P05 manda el id en «declaracion»
+    ref = next((datos[k] for k in CLAVES_REFERENCIA if datos.get(k)), "")
     texto = plantilla.format(id=str(ref)[:40])
     encolar(c, str(evento.get("origen") or "desconocido")[:200], dest, canal, texto, prioridad,
             origen_evento=str(evento["id"]))

@@ -227,3 +227,12 @@ def test_acuerdo_p05_declaracion_resuelta(cli, cola_vacia):
     av = avisos()
     assert len(av) == 1 and av[0]["destinatario"] == "ciudadano-7" and av[0]["prioridad"] == "normal"
     assert "dec-2026-42" in av[0]["texto"]
+
+
+def test_acuerdo_p08_incidente_asignado(cli, cola_vacia):
+    """Formato acordado con P08 (README, «Acuerdos con otros grupos»)."""
+    ev = evento("incidente.asignado", {"llamante": "ciudadano-3", "incidente_id": "inc-0815"}, origen="emergencias")
+    assert cli.post("/v1/eventos", json=ev, headers=SERV).json() == {"estado": "procesado"}
+    av = avisos()
+    assert len(av) == 1 and av[0]["destinatario"] == "ciudadano-3" and av[0]["prioridad"] == "alta"
+    assert "inc-0815" in av[0]["texto"]
