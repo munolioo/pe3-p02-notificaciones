@@ -127,3 +127,29 @@ def test_cache_caducada_solo_espera_un_hilo(cli, monkeypatch):
     assert time.perf_counter() - t < 0.5
     otro.join()
     assert auth._cache["hasta"] > time.time()  # tras el fallo, no se vuelve a intentar hasta dentro de 30 s
+
+
+@pytest.mark.parametrize("expira_en", [900, None, "fecha"])
+def test_token_de_servicio_caduca_segun_su_exp(monkeypatch, expira_en):
+    """P01: «exp» del token en segundos UNIX. «expira_en» puede venir en segundos, como fecha o no venir:
+    la renovación sigue al «exp» del propio token (antes, una fecha en «expira_en» = no renovar nunca)."""
+    import time
+    import jwt as pyjwt
+    from app.comun import cliente
+
+    exp = int(time.time()) + 900
+    token = pyjwt.encode({"sub": "servicio-notificaciones", "exp": exp}, "x" * 32, algorithm="HS256")
+    cuerpo = {"token": token} | ({} if expira_en is None else {"expira_en": exp if expira_en == "fecha" else expira_en})
+
+    class Resp:
+        def raise_for_status(self): pass
+        def json(self): return cuerpo
+    pedidos = []
+    monkeypatch.setattr(cliente._http, "post", lambda *a, **k: pedidos.append(1) or Resp())
+    monkeypatch.setattr(cliente, "_token", {"valor": None, "hasta": 0.0})
+    assert cliente.token_servicio() == token and cliente._token["hasta"] == exp
+    cliente.token_servicio()
+    assert len(pedidos) == 1                                  # en caché mientras no caduque
+    monkeypatch.setattr(time, "time", lambda: exp - 30)       # a 30 s de caducar → pide otro
+    cliente.token_servicio()
+    assert len(pedidos) == 2
