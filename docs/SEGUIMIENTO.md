@@ -1,0 +1,84 @@
+# Seguimiento · P02 Notificaciones
+
+Se actualiza **con cada cambio** (en la misma rama que el cambio) y cada vez que alguien contesta una pregunta.
+Cómo trabajamos: una rama corta por cambio desde `develop` (p. ej. `acuerdo/p01-identidad`) → Pull Request a
+`develop` → cuando toca desplegar o entregar, Pull Request de `develop` a `main`. Nunca directamente a `main`.
+
+## Acuerdos con otros grupos
+
+El detalle de cada acuerdo (campos, vía, prioridad) está en el README, sección «Acuerdos con otros grupos».
+
+| Grupo | Qué nos manda | Estado | Rama / commit |
+|---|---|---|---|
+| P01 Identidad | evento `sesion.sospechosa`; además emite y firma los tokens | ⏳ sin respuesta | — |
+| P03 Pagos | `POST` y evento `pago.rechazado` | ⏳ sin respuesta | — |
+| P04 Banco | solo `POST` | ✅ acordado 11/12 | `acuerdo/p04-banco` · `2db5560` |
+| P05 Hacienda | solo evento `declaracion.resuelta` | ✅ acordado 11/12 | `acuerdo/p05-p08` · `a05bcc5` |
+| P06 Hospital | `POST` | ⏳ sin respuesta | — |
+| P07 Aseguradora | nada (no tenemos relación) | — | — |
+| P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12 | `acuerdo/p05-p08` · `975f77d` |
+
+## Preguntas pendientes
+
+### A otros grupos
+
+- **P01 Identidad**
+  - En `sesion.sospechosa`, ¿en qué campo de `datos` va el usuario? (Proponemos `destinatario` con el `sub`.)
+  - ¿Solo por evento o también por `POST /v1/notificaciones`?
+  - ¿Los tokens llevan `kid` en la cabecera y el claim `rol`? (Sin `kid` damos 401.)
+  - ¿Les han llegado nuestras credenciales (`servicio-notificaciones`, rol `servicio`) y ya las tienen dadas de alta?
+  - ¿Pueden crear un usuario ciudadano de prueba para comprobar el buzón juntos?
+- **P03 Pagos**
+  - En `pago.rechazado` solo tienen `pagador_iban`: ¿pueden mandar el `sub` del pagador en `datos.destinatario`? Si no, el aviso se descarta.
+  - ¿Avisan por las dos vías (`POST` y evento) del mismo pago? Proponemos solo el evento, para no duplicar.
+  - ¿Prioridad `normal` o `fraude` (alta)?
+- **P06 Hospital**
+  - ¿El `paciente` que nos mandan es el `sub` de Identidad?
+  - ¿Por qué vía y con qué prioridad y canal?
+- **Todos los que mandan eventos:** el evento necesita `id`, `tipo`, `origen`, `fecha` (ISO 8601) y `datos`; sin `fecha` damos 400.
+
+### Al profesor
+
+1. Forma exacta de `ciudad.json` y dónde lo deja en la máquina.
+2. Nuestra cuenta de servicio (`SERVICIO_USUARIO`/`SERVICIO_CLAVE`): ¿la da él o la acordamos con P01?
+3. `integridad.py`: ¿cuenta los avisos del buzón o solo mira `/v1/auditoria`? ¿Espera más campos que `aceptadas`, `entregadas`, `fallidas`, `en_cola`?
+4. ¿Con qué cuenta hace la carga? Con el límite de 20 peticiones/s por usuario, un solo emisor recibe 429. ¿Podemos subir `LIMITE_RPS` para el rol servicio?
+5. La sonda: ¿solo `GET /salud/listo`? ¿Un 429 ahí cuenta como caída?
+6. ¿La conformidad usa valores concretos de `prioridad` y `canal`?
+7. `notificacion.enviada`/`fallida` no los consume ninguna ficha: ¿basta con no enviarlos (lo que hacemos por defecto)?
+8. Tocamos `app/main.py` en tres sitios (ADR-04): ¿penaliza o lo explicamos en la defensa?
+9. ¿Se puede completar la sección «Día 18» de EVIDENCIAS después de la entrega de las 9:00?
+10. Su usuario de GitHub para invitarle.
+
+## Tareas pendientes del equipo
+
+- [ ] Invitar al profesor al repositorio (falta su usuario de GitHub).
+- [ ] Comprobar que el CI sale en verde en GitHub Actions y poner la insignia en el README.
+- [ ] Proteger `main` y `develop` (Settings → Branches), si GitHub lo permite en un repo privado gratuito.
+- [ ] Desplegar en la máquina: `.env` con la clave real, `CIUDAD_JSON=/ciudad/ciudad.json`, `IDENTIDAD_URL` vacía; `docker compose up -d --build`.
+- [ ] Poner `vigilar.sh` en el cron de la máquina (línea en el README).
+- [ ] Capturas para EVIDENCIAS: `docker compose ps`, panel, ensayo del 11.
+- [ ] Rellenar «Ensayo del 11», «Ventana sin aviso» y «Día 18» en EVIDENCIAS.
+- [ ] Decidir `LIMITE_RPS`: el límite se cuenta por proceso (2 réplicas × 2 procesos ≈ 80 peticiones/s por usuario). Bajarlo a 5 o explicarlo en un ADR.
+- [ ] Commits de Lucía de sus partes.
+- [ ] Antes del 18 a las 9:00: PR `develop` → `main`, etiqueta `pe3-final`, PDF de las 20 diapositivas.
+
+## Registro de cambios
+
+| Fecha | Rama / commit | Qué |
+|---|---|---|
+| 08/12 | `593ca56` | Conexión SQLite por hilo y cola de escritores; una variable vacía en `.env` no tapa `ciudad.json` |
+| 08/12 | `606d9f3` | Servicio de notificaciones completo (endpoints, trabajador, eventos, auditoría, analítica, panel) |
+| 08/12 | `1a8c20a` | Trabajador en compose con healthcheck, volumen de copias, errores de nginx en JSON |
+| 08/12 | `cc1b6e7` | Arnés de pruebas: conformidad, caos, carga por escalones, humo, CI |
+| 08/12 | `84dd277` | README, ADR y EVIDENCIAS |
+| 08/12 | `b9a426f` | Imagen Docker más ligera |
+| 10/12 | `9eb90bd` | Simulación del ensayo y arreglos (ADR-04) |
+| 10/12 | `f2c0ea9` | Prueba con Docker real: dos trabajadores con turnos, `resolve` en nginx, `/salud` sin límite |
+| 10/12 | `7bc576f` | Copia de seguridad en un solo paso, `.env.example` seguro |
+| 10/12 | `6afd38b` | Simplificación del código común para acercarlo a la plantilla |
+| 10/12 | `91c33f7` | Auditoría contra los requisitos: `notificacion.*` solo a quien lo pida, outbox descarta 4xx, buzón completo, `fecha` obligatoria, `desplegar.sh` y `vigilar.sh` |
+| 11/12 | — | Repositorio subido a GitHub (`main` y etiquetas `hito-P02-*`); creada `develop` |
+| 11/12 | `acuerdo/p05-p08` → `develop` (`23d752b`) | `ciudad.json` fuera de Git; acuerdos con P05 (`declaracion.resuelta`) y P08 (`incidente.asignado`) |
+| 11/12 | `acuerdo/p04-banco` → `develop` (`d880cd0`) | Acuerdo con P04: avisos por `POST`; se acepta el canal `app` como `push` |
+| 11/12 | `docs/seguimiento` | Este fichero |
