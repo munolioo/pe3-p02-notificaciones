@@ -18,6 +18,32 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | P07 Aseguradora | nada (no tenemos relación) | — | — |
 | P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12 | `acuerdo/p05-p08` · `975f77d` |
 
+## Repositorio de la clase (decidido el 12/12)
+
+La clase tiene un repositorio compartido: <https://github.com/gpfc-git/proyecto_sistemas_distribuidos>. Cada equipo
+pone su código en `app/src/<carpeta>/` y lo común no se toca sin una PR aprobada por Gonzalo (P03).
+**Decisión: seguimos en nuestro repositorio** y desplegamos desde él. Los servicios se hablan por HTTP según el
+contrato, así que no hace falta compartir código. Del repositorio de la clase solo usamos `ciudad.json`, donde
+cada equipo pone su IP. No ponemos un `dominio.py` en `app/src/02-Notificaciones/`: su prueba
+`test_cargar_dominio` comprueba que no está.
+
+Lo que comprobamos en su código (12/12): su `ciudad.json` tiene los nombres que lee `config.url_de` (`identidad`
+por HTTPS); P08 manda `incidente.asignado` con `{incidente_id, gravedad, llamante, prioridad}`, lo acordado; su
+outbox pone `fecha`; P01 aún publica `registro.creado` (el ejemplo de la plantilla; lo ignoramos con 200).
+
+Los números de equipo del repositorio no coinciden con los de las fichas:
+
+| Ficha | Equipo · carpeta |
+|---|---|
+| P01 Identidad | 01 · `01-Identidad-digital` |
+| P02 Notificaciones (nosotros) | 02 · `02-Notificaciones` |
+| P03 Pagos | 03 · `03-Pasarela-de-pagos` |
+| P04 Banco | 04 · `04-Banco` |
+| P05 Hacienda | 05 · `07-Agencia-tributaria` |
+| P06 Hospital | 08 · `08-Hospital` |
+| P07 Aseguradora | 10 · `10-Aseguradore-de-salud` |
+| P08 Emergencias | 12 · `11-Centro-de-emergencias-112` |
+
 ## Preguntas pendientes
 
 ### A otros grupos
@@ -35,7 +61,9 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 
 ### Al profesor
 
-1. Forma exacta de `ciudad.json` y dónde lo deja en la máquina.
+0. **¿Cuál es nuestra máquina (IP y usuario)?** Si no la hemos recibido, sin ella no hay despliegue ni sonda.
+1. ~~Forma exacta de `ciudad.json`~~: resuelta (es la del repositorio de la clase).
+11. ¿El repositorio compartido de la clase sustituye al repositorio privado por pareja que pide el enunciado?
 2. Nuestra cuenta de servicio (`SERVICIO_USUARIO`/`SERVICIO_CLAVE`): ¿la da él o la acordamos con P01?
 3. `integridad.py`: ¿cuenta los avisos del buzón o solo mira `/v1/auditoria`? ¿Espera más campos que `aceptadas`, `entregadas`, `fallidas`, `en_cola`?
 4. ¿Con qué cuenta hace la carga? Con el límite de 20 peticiones/s por usuario, un solo emisor recibe 429. ¿Podemos subir `LIMITE_RPS` para el rol servicio?
@@ -54,6 +82,9 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 - [ ] Desplegar en la máquina: `.env` con la clave real, `CIUDAD_JSON=/ciudad/ciudad.json`, `IDENTIDAD_URL` vacía; `docker compose up -d --build`.
 - [ ] Poner `vigilar.sh` en el cron de la máquina (línea en el README).
 - [ ] Pasar nuestra URL (`http://<IP de la máquina>`, puerto 80) a los grupos que nos llaman (P01, P03, P04, P05, P06, P08) cuando estemos desplegados. P05 la pidió el 12/12.
+- [ ] Poner nuestra IP en el `ciudad.json` del repositorio de la clase: PR con solo esa línea (rama `e02/ip-ciudad`, mensaje «E02: …», según su CONTRIBUTING).
+- [ ] En la máquina: copiar ese `ciudad.json` a `ciudad/ciudad.json` y poner `CIUDAD_JSON=/ciudad/ciudad.json` en el `.env`.
+- [ ] (Opcional) README en `app/src/02-Notificaciones/` del repositorio de la clase con el enlace a nuestro repositorio.
 - [ ] Usuario ciudadano de prueba en Identidad (P01) para comprobar buzones con su propio token (el buzón solo lo abre su dueño o el inspector; con un token de servicio da 403). Lo pidió P05 el 12/12.
 - [ ] Capturas para EVIDENCIAS: `docker compose ps`, panel, ensayo del 11.
 - [ ] Rellenar «Ensayo del 11», «Ventana sin aviso» y «Día 18» en EVIDENCIAS.
@@ -86,3 +117,4 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | 11/12 | `acuerdo/p01-tokens` | P01: solo por evento; las claves rotadas siguen 15 min en el JWKS; `iat`/`exp` en segundos UNIX → el token de servicio se renueva según su `exp` (antes dependía del formato de `expira_en`) |
 | 11/12 | `acuerdo/p05-cerrado` | P05 cierra: cada evento con un uuid nuevo (el segundo no se descarta como repetido) y de momento solo el motivo `iban_no_verificado` |
 | 12/12 | `docs/pendientes-url` | Tareas nuevas: pasar nuestra URL a los demás grupos al desplegar y usuario de prueba para mirar buzones (lo pidió P05) |
+| 12/12 | `docs/repo-clase` | Revisado el repositorio de la clase: seguimos en el nuestro (opción A); equivalencia de números de equipo; tareas para la IP y `ciudad.json` |
