@@ -129,6 +129,30 @@ def test_cache_caducada_solo_espera_un_hilo(cli, monkeypatch):
     assert auth._cache["hasta"] > time.time()  # tras el fallo, no se vuelve a intentar hasta dentro de 30 s
 
 
+
+def test_arranque_en_frio_solo_un_hilo_va_a_identidad(monkeypatch):
+    """Réplica recién arrancada (sin claves) e Identidad lenta: 8 peticiones a la vez → UNA sola descarga
+    del JWKS. Antes cada hilo la repetía en fila al coger el cerrojo (lo vio el CI de GitHub, con 2 CPU)."""
+    import threading
+    import time
+    from app.comun import auth
+
+    import json
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(CLAVE.public_key())) | {"kid": "test"}
+    jwks = {"keys": [jwk]}
+    llamadas = []
+    def lenta():
+        llamadas.append(1)
+        time.sleep(0.3)
+        return jwks
+    monkeypatch.setattr(auth, "_pedir_claves", lenta)
+    monkeypatch.setattr(auth, "_cache", {"claves": {}, "hasta": 0.0, "forzado": 0.0})
+    t = time.perf_counter()
+    hilos = [threading.Thread(target=auth._cargar_jwks) for _ in range(8)]
+    [h.start() for h in hilos]
+    [h.join() for h in hilos]
+    assert len(llamadas) == 1 and time.perf_counter() - t < 0.6    # antes: 8 llamadas y 2,4 s
+
 @pytest.mark.parametrize("expira_en", [900, None, "fecha"])
 def test_token_de_servicio_caduca_segun_su_exp(monkeypatch, expira_en):
     """P01: «exp» del token en segundos UNIX. «expira_en» puede venir en segundos, como fecha o no venir:

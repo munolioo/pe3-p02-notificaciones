@@ -77,7 +77,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 ## Tareas pendientes del equipo
 
 - [ ] Invitar al profesor al repositorio (falta su usuario de GitHub).
-- [ ] Comprobar que el CI sale en verde en GitHub Actions y poner la insignia en el README.
+- [ ] Comprobar que el CI sale en verde en GitHub Actions y poner la insignia en el README. (Fallaba desde el principio: arreglado el 12/12, falta verlo en verde.)
 - [ ] Proteger `main` y `develop` (Settings → Branches), si GitHub lo permite en un repo privado gratuito.
 - [ ] Desplegar en la máquina: `.env` con la clave real, `CIUDAD_JSON=/ciudad/ciudad.json`, `IDENTIDAD_URL` vacía; `docker compose up -d --build`.
 - [ ] Poner `vigilar.sh` en el cron de la máquina (línea en el README).
@@ -118,3 +118,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 11/12 | `acuerdo/p05-cerrado` | P05 cierra: cada evento con un uuid nuevo (el segundo no se descarta como repetido) y de momento solo el motivo `iban_no_verificado` |
 | 12/12 | `docs/pendientes-url` | Tareas nuevas: pasar nuestra URL a los demás grupos al desplegar y usuario de prueba para mirar buzones (lo pidió P05) |
 | 12/12 | `docs/repo-clase` | Revisado el repositorio de la clase: seguimos en el nuestro (opción A); equivalencia de números de equipo; tareas para la IP y `ciudad.json` |
+| 12/12 | `arreglo/jwks-arranque-frio` | El CI fallaba siempre: una réplica recién arrancada con Identidad lenta descargaba el JWKS una vez por hilo, en fila (timeouts de 5 s). Arreglado y con prueba; el ensayo guarda el tipo de error (ADR-04) |

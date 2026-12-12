@@ -101,8 +101,8 @@ def carga(lb, token, segundos, clientes, prioridad="normal"):
                 c = lb.post("/v1/notificaciones", json={"destinatario": f"v{k}", "canal": "push", "texto": "carga",
                                                         "prioridad": prioridad},
                             headers={"Authorization": f"Bearer {token}", "Idempotency-Key": uuid.uuid4().hex}).status_code
-            except httpx.HTTPError:
-                c = "error"
+            except httpx.HTTPError as e:
+                c = type(e).__name__            # p. ej. ReadTimeout: sin el tipo no se sabe qué ha pasado
             with lock:
                 lat.append((time.perf_counter() - t) * 1000)
                 cod[c] = cod.get(c, 0) + 1
@@ -129,7 +129,7 @@ def main():
         lat, cod = carga(lb, SERV, 15, 30)
         inf = sonda.informe()
         veredicto("sonda bajo carga: disponibilidad 100 % y p99 < 200 ms", inf["disponibilidad_%"] == 100 and inf["p99_ms"] < 200, inf)
-        veredicto("sin 5xx ni errores de conexión en la carga", not any(k == "error" or (isinstance(k, int) and k >= 500) for k in cod),
+        veredicto("sin 5xx ni errores de conexión en la carga", not any(not isinstance(k, int) or k >= 500 for k in cod),
                   f"{dict(cod)} · POST p50 {pct(lat, .5)} ms p99 {pct(lat, .99)} ms")
 
         print("\n1b. kill -9 de la réplica 1 en plena carga (y vuelve a los 5 s)")
