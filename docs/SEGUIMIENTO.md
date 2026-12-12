@@ -61,7 +61,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 
 ### Al profesor
 
-0. **¿Cuál es nuestra máquina (IP y usuario)?** Si no la hemos recibido, sin ella no hay despliegue ni sonda.
+0. ~~¿Cuál es nuestra máquina?~~ Resuelta (12/12): no hay máquina del profesor, cada equipo despliega donde quiera. Nosotros, en AWS.
 1. ~~Forma exacta de `ciudad.json`~~: resuelta (es la del repositorio de la clase).
 11. ¿El repositorio compartido de la clase sustituye al repositorio privado por pareja que pide el enunciado?
 2. Nuestra cuenta de servicio (`SERVICIO_USUARIO`/`SERVICIO_CLAVE`): ¿la da él o la acordamos con P01?
@@ -79,7 +79,9 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 - [ ] Invitar al profesor al repositorio (falta su usuario de GitHub).
 - [ ] Comprobar que el CI sale en verde en GitHub Actions y poner la insignia en el README. (Fallaba desde el principio: arreglado el 12/12, falta verlo en verde.)
 - [ ] Proteger `main` y `develop` (Settings → Branches), si GitHub lo permite en un repo privado gratuito.
-- [ ] Desplegar en la máquina: `.env` con la clave real, `CIUDAD_JSON=/ciudad/ciudad.json`, `IDENTIDAD_URL` vacía; `docker compose up -d --build`.
+- [ ] Crear la máquina en AWS (`t3.medium`, Ubuntu 24.04, puertos 22 y 80, **Elastic IP**, alerta de gasto) y desplegar: [`docs/DESPLIEGUE_AWS.md`](DESPLIEGUE_AWS.md).
+- [ ] Antes de desplegar: PR `develop` → `main` (se despliega `main`).
+- [ ] Después del 18: terminar la instancia y liberar la Elastic IP.
 - [ ] Poner `vigilar.sh` en el cron de la máquina (línea en el README).
 - [ ] Pasar nuestra URL (`http://<IP de la máquina>`, puerto 80) a los grupos que nos llaman (P01, P03, P04, P05, P06, P08) cuando estemos desplegados. P05 la pidió el 12/12.
 - [ ] Poner nuestra IP en el `ciudad.json` del repositorio de la clase: PR con solo esa línea (rama `e02/ip-ciudad`, mensaje «E02: …», según su CONTRIBUTING).
@@ -119,3 +121,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 12/12 | `docs/pendientes-url` | Tareas nuevas: pasar nuestra URL a los demás grupos al desplegar y usuario de prueba para mirar buzones (lo pidió P05) |
 | 12/12 | `docs/repo-clase` | Revisado el repositorio de la clase: seguimos en el nuestro (opción A); equivalencia de números de equipo; tareas para la IP y `ciudad.json` |
 | 12/12 | `arreglo/jwks-arranque-frio` | El CI fallaba siempre: una réplica recién arrancada con Identidad lenta descargaba el JWKS una vez por hilo, en fila (timeouts de 5 s). Arreglado y con prueba; el ensayo guarda el tipo de error (ADR-04) |
+| 12/12 | `docs/despliegue-aws` | No hay máquina del profesor: guía de despliegue en AWS (EC2) y tareas actualizadas |

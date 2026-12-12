@@ -98,6 +98,9 @@ usuario puede abrir su buzón con su token). Un id de evento repetido → 200 `{
 
 ## Desplegar en la máquina de la ciudad
 
+No hay máquina del profesor: desplegamos en AWS. Paso a paso (máquina, puertos, Elastic IP, cron, avisar a la
+ciudad): [`docs/DESPLIEGUE_AWS.md`](docs/DESPLIEGUE_AWS.md). Resumen:
+
 ```bash
 ssh pareja@IP
 git clone <repo> && cd <repo>
