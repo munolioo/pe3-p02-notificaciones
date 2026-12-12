@@ -50,6 +50,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 
 - **P01 Identidad** (contestado el 11/12: usuario en `datos.usuario`, JWKS con `kid`, `POST /v1/tokens`, tokens de 15 min, claves rotadas a menudo)
   - ¿Pueden crear un usuario ciudadano de prueba para comprobar el buzón juntos?
+- **P01 Identidad**: ⚠️ **nuestras credenciales no funcionan**: `POST /v1/tokens` con `servicio-notificaciones` y la clave que les dimos → 401 «usuario o clave incorrectos» (12/12). Pedirles que den de alta la cuenta (rol `servicio`) o que nos digan con qué usuario y clave la tienen.
 - **P03 Pagos**
   - En `pago.rechazado` solo tienen `pagador_iban`: ¿pueden mandar el `sub` del pagador en `datos.destinatario`? Si no, el aviso se descarta.
   - ¿Avisan por las dos vías (`POST` y evento) del mismo pago? Proponemos solo el evento, para no duplicar.
@@ -77,12 +78,14 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 ## Tareas pendientes del equipo
 
 - [ ] Invitar al profesor al repositorio (falta su usuario de GitHub).
-- [ ] Comprobar que el CI sale en verde en GitHub Actions y poner la insignia en el README. (Fallaba desde el principio: arreglado el 12/12, falta verlo en verde.)
+- [x] CI en verde en GitHub Actions (12/12).
+- [ ] Poner la insignia del CI en el README.
 - [ ] Proteger `main` y `develop` (Settings → Branches), si GitHub lo permite en un repo privado gratuito.
-- [ ] Crear la máquina en AWS (`t3.medium`, Ubuntu 24.04, puertos 22 y 80, **Elastic IP**, alerta de gasto) y desplegar: [`docs/DESPLIEGUE_AWS.md`](DESPLIEGUE_AWS.md).
-- [ ] Antes de desplegar: PR `develop` → `main` (se despliega `main`).
+- [x] Crear la máquina en AWS y desplegar (12/12): `http://16.16.148.126`, `c7i-flex.large`, `eu-north-1`. [`docs/DESPLIEGUE_AWS.md`](DESPLIEGUE_AWS.md).
+- [ ] Alerta de gasto en AWS Budgets (20 $).
+- [x] PR `develop` → `main` antes de desplegar (PR #1, 12/12).
 - [ ] Después del 18: terminar la instancia y liberar la Elastic IP.
-- [ ] Poner `vigilar.sh` en el cron de la máquina (línea en el README).
+- [x] `vigilar.sh` en el cron de la máquina (12/12): una réplica matada con `docker kill` vuelve sana en 15 s.
 - [ ] Pasar nuestra URL (`http://<IP de la máquina>`, puerto 80) a los grupos que nos llaman (P01, P03, P04, P05, P06, P08) cuando estemos desplegados. P05 la pidió el 12/12.
 - [ ] Poner nuestra IP en el `ciudad.json` del repositorio de la clase: PR con solo esa línea (rama `e02/ip-ciudad`, mensaje «E02: …», según su CONTRIBUTING).
 - [ ] En la máquina: copiar ese `ciudad.json` a `ciudad/ciudad.json` y poner `CIUDAD_JSON=/ciudad/ciudad.json` en el `.env`.
@@ -123,3 +126,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 12/12 | `arreglo/jwks-arranque-frio` | El CI fallaba siempre: una réplica recién arrancada con Identidad lenta descargaba el JWKS una vez por hilo, en fila (timeouts de 5 s). Arreglado y con prueba; el ensayo guarda el tipo de error (ADR-04) |
 | 12/12 | `docs/despliegue-aws` | No hay máquina del profesor: guía de despliegue en AWS (EC2) y tareas actualizadas |
 | 12/12 | `arreglo/contrato-y-clase` | Verificación antes de pasar a `main`: `GET /v1/notificaciones/{nid}` → `{id}`, como el contrato (el OpenAPI publicado no coincidía); pruebas contra el contrato oficial (`contrato/oficial/`); prueba con el formato exacto del outbox de la clase (P08, P05, P01). JWKS real de P01 comprobado: compatible (RS256, `kid`, `max-age=600`) |
+| 12/12 | `docs/despliegue-hecho` | Desplegado en AWS (`http://16.16.148.126`, `c7i-flex.large`) con `aws_crear_maquina.sh` desde CloudShell; cron de `vigilar.sh`; `/salud/listo` 200 desde fuera. Las credenciales de P01 aún dan 401 |
