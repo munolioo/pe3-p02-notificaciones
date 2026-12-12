@@ -1,0 +1,552 @@
+openapi: 3.1.0
+info:
+  title: Notificaciones · pareja P02
+  version: 1.0.0
+  description: 'Envía avisos (SMS, correo y push simulados) a ciudadanos y profesionales en nombre de los demás servicios.
+    Acepta rápido y entrega después, de forma asíncrona.
+
+
+    Llama a: identidad. Le llaman: identidad, pagos, banco, hacienda, hospital, emergencias.
+
+    Eventos que publica: notificacion.enviada, notificacion.fallida. Eventos que consume: sesion.sospechosa, pago.rechazado,
+    incidente.asignado, declaracion.resuelta.
+
+
+    Contrato fijado por el profesor: no se cambian rutas, métodos ni campos obligatorios. Se pueden añadir campos opcionales
+    y rutas nuevas.'
+servers:
+- url: http://notificaciones.ciudad.local
+  description: Sustituid por la URL de ciudad.json
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT RS256 emitido por Identidad
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - detalle
+      properties:
+        error:
+          type: string
+        detalle:
+          type: string
+    Evento:
+      type: object
+      required:
+      - id
+      - tipo
+      - origen
+      - fecha
+      - datos
+      properties:
+        id:
+          type: string
+          description: Único. Un id repetido se ignora.
+        tipo:
+          type: string
+          examples:
+          - pago.completado
+        origen:
+          type: string
+          description: Servicio que lo publica
+        fecha:
+          type: string
+          format: date-time
+        datos:
+          type: object
+paths:
+  /salud/vivo:
+    get:
+      summary: 200 si el proceso responde. No mira dependencias.
+      description: '200 si el proceso responde. No mira dependencias.
+
+
+        Quién llama: nadie (la plataforma).'
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Entrada no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Demasiadas peticiones (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Degradado (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /salud/listo:
+    get:
+      summary: 200 si puede atender; 503 si le falta algo imprescindible (base de datos).
+      description: '200 si puede atender; 503 si le falta algo imprescindible (base de datos).
+
+
+        Quién llama: balanceador y sonda.'
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Entrada no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Demasiadas peticiones (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Degradado (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /info:
+    get:
+      summary: '{servicio, pareja, version, dependencias}: lo que la sonda muestra en el panel.'
+      description: '{servicio, pareja, version, dependencias}: lo que la sonda muestra en el panel.
+
+
+        Quién llama: cualquiera.'
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Entrada no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Demasiadas peticiones (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Degradado (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /metricas:
+    get:
+      summary: 'Métricas RED en JSON: peticiones, errores, p50 y p99 (ms), en curso.'
+      description: 'Métricas RED en JSON: peticiones, errores, p50 y p99 (ms), en curso.
+
+
+        Quién llama: sonda.'
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Entrada no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Demasiadas peticiones (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Degradado (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/auditoria:
+    get:
+      summary: Contadores para comprobar invariantes (ver «Integridad»).
+      description: 'Contadores para comprobar invariantes (ver «Integridad»).
+
+
+        Quién llama: rol inspector.'
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Entrada no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Sin token, caducado o firma no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: No es tu recurso o tu rol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Demasiadas peticiones (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Degradado (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - bearer: []
+  /v1/eventos:
+    post:
+      summary: Recibe eventos {id, tipo, origen, fecha, datos}; un id repetido se ignora (200).
+      description: 'Recibe eventos {id, tipo, origen, fecha, datos}; un id repetido se ignora (200).
+
+
+        Quién llama: otros servicios.'
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Entrada no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Sin token, caducado o firma no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: No es tu recurso o tu rol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflicto (o Idempotency-Key reutilizada con otro cuerpo)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Cuerpo de más de 64 KB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Demasiadas peticiones (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Degradado (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Evento'
+  /v1/notificaciones:
+    post:
+      summary: '{destinatario, canal, texto, prioridad}'
+      description: '{destinatario, canal, texto, prioridad} → 202 {id, estado: en_cola}.
+
+
+        Quién llama: rol servicio.'
+      responses:
+        '202':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Entrada no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Sin token, caducado o firma no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: No es tu recurso o tu rol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflicto (o Idempotency-Key reutilizada con otro cuerpo)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Cuerpo de más de 64 KB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Demasiadas peticiones (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Degradado (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - bearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+        description: Misma clave y mismo cuerpo → misma respuesta, sin repetir el efecto. Otro cuerpo → 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - destinatario
+              - canal
+              - texto
+              - prioridad
+              additionalProperties: false
+              properties:
+                destinatario:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                canal:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                texto:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                prioridad:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+  /v1/notificaciones/{id}:
+    get:
+      summary: 'Estado: en_cola, enviada, fallida, con intentos.'
+      description: 'Estado: en_cola, enviada, fallida, con intentos.
+
+
+        Quién llama: emisor.'
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Entrada no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Sin token, caducado o firma no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: No es tu recurso o tu rol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Demasiadas peticiones (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Degradado (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - bearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /v1/buzon/{usuario}:
+    get:
+      summary: Lo que se ha «entregado» a ese usuario (simula su móvil).
+      description: 'Lo que se ha «entregado» a ese usuario (simula su móvil).
+
+
+        Quién llama: el propio usuario.'
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Entrada no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Sin token, caducado o firma no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: No es tu recurso o tu rol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Demasiadas peticiones (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Degradado (Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - bearer: []
+      parameters:
+      - name: usuario
+        in: path
+        required: true
+        schema:
+          type: string
