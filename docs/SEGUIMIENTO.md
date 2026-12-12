@@ -50,7 +50,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 
 - **P01 Identidad** (contestado el 11/12: usuario en `datos.usuario`, JWKS con `kid`, `POST /v1/tokens`, tokens de 15 min, claves rotadas a menudo)
   - ¿Pueden crear un usuario ciudadano de prueba para comprobar el buzón juntos?
-- **P01 Identidad**: ⚠️ **nuestras credenciales no funcionan**: `POST /v1/tokens` con `servicio-notificaciones` y la clave que les dimos → 401 «usuario o clave incorrectos» (12/12). Pedirles que den de alta la cuenta (rol `servicio`) o que nos digan con qué usuario y clave la tienen.
+- ~~**P01 Identidad**: credenciales con 401~~ **Resuelto (12/12)**: la clave tenía otra `_` en medio que no habíamos copiado. Con la clave exacta, token real (RS256, `sub` = `servicio-notificaciones`, `rol` = `servicio`, 900 s) y prueba de punta a punta desde fuera contra `http://16.16.148.126`: 202, idempotencia, `enviada` en 1 intento, 401 sin token y con token falso.
 - **P03 Pagos**
   - En `pago.rechazado` solo tienen `pagador_iban`: ¿pueden mandar el `sub` del pagador en `datos.destinatario`? Si no, el aviso se descarta.
   - ¿Avisan por las dos vías (`POST` y evento) del mismo pago? Proponemos solo el evento, para no duplicar.
@@ -127,3 +127,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 12/12 | `docs/despliegue-aws` | No hay máquina del profesor: guía de despliegue en AWS (EC2) y tareas actualizadas |
 | 12/12 | `arreglo/contrato-y-clase` | Verificación antes de pasar a `main`: `GET /v1/notificaciones/{nid}` → `{id}`, como el contrato (el OpenAPI publicado no coincidía); pruebas contra el contrato oficial (`contrato/oficial/`); prueba con el formato exacto del outbox de la clase (P08, P05, P01). JWKS real de P01 comprobado: compatible (RS256, `kid`, `max-age=600`) |
 | 12/12 | `docs/despliegue-hecho` | Desplegado en AWS (`http://16.16.148.126`, `c7i-flex.large`) con `aws_crear_maquina.sh` desde CloudShell; cron de `vigilar.sh`; `/salud/listo` 200 desde fuera. Las credenciales de P01 aún dan 401 |
+| 12/12 | `docs/credenciales-p01` | Credenciales de P01 funcionando (la clave tenía una `_` en medio); puesta en el `.env` del servidor y aplicada con `desplegar.sh` sin cortes. Prueba de punta a punta con token real: OK. P01 rotó su clave de firma (`kid` nuevo) y el servicio la cogió solo |
