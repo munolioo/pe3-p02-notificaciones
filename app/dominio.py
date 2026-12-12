@@ -100,13 +100,13 @@ def crear(n: NuevaNotificacion,
 
 
 # ───────────── GET /v1/notificaciones/{id}
-@router.get("/v1/notificaciones/{nid}")
-def estado(nid: str, u: dict = Depends(auth.usuario_actual)):
+@router.get("/v1/notificaciones/{id}")                 # «id», como en el contrato (el OpenAPI publicado coincide)
+def estado(id: str, u: dict = Depends(auth.usuario_actual)):
     with lectura() as c:
         f = c.execute("SELECT id, emisor, destinatario, canal, prioridad, estado, intentos, motivo, creado, entregado"
-                      " FROM notificaciones WHERE id=?", (nid,)).fetchone()
+                      " FROM notificaciones WHERE id=?", (id,)).fetchone()
     if not f:
-        raise HTTPException(404, {"error": "no_existe", "detalle": f"notificación {nid}"})
+        raise HTTPException(404, {"error": "no_existe", "detalle": f"notificación {id}"})
     if f["emisor"] != u["sub"] and u.get("rol") != "inspector":           # autorización POR OBJETO
         raise HTTPException(403, {"error": "no_es_tuya", "detalle": "solo el emisor o un inspector"})
     return dict(f)

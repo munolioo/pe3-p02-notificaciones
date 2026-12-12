@@ -26,7 +26,7 @@ Sin Docker (Windows, PowerShell):
 
 ```powershell
 python -m venv .venv; .venv\Scripts\Activate.ps1; pip install -r requirements.txt
-python -m pytest -q                  # 82 pruebas unitarias, de contrato y de entradas incorrectas
+python -m pytest -q                  # 94 pruebas unitarias, de contrato y de entradas incorrectas
 python -m pruebas.conformidad        # 40 comprobaciones contra procesos reales (2 réplicas, trabajador, identidad)
 python -m pruebas.caos 2000          # prueba de caos propia: kill -9 durante la carga + invariantes
 python -m pruebas.escalones 10       # carga por escalones: dónde está el techo
@@ -79,7 +79,8 @@ cola de eventos no se vaciaría nunca.
 | `app/main.py`, `app/comun/auth.py`, `cliente.py`, `eventos.py` | **cambiados** tras la simulación del ensayo (ADR-04), marcados con «P02» | S2, S8, S10 |
 | `compose.yaml`, `Dockerfile`, `nginx.conf` | trabajador, volumen de copias, errores de nginx en JSON | S10, S11 |
 | `tests/`, `pruebas/` | pruebas unitarias, arnés con procesos reales, caos, carga, conformidad, humo | R5 |
-| `docs/` | decisiones de diseño (ADR) | — |
+| `docs/` | decisiones de diseño (ADR), despliegue en AWS y seguimiento | — |
+| `contrato/oficial/` | copia **sin tocar** del contrato del profesor: `tests/test_openapi.py` comprueba que el nuestro solo añade y que la API publica lo mismo | S4 |
 | `app/comun/idempotencia.py`, `proteccion.py`, `registro.py` | de la plantilla, sin tocar | — |
 
 ## Acuerdos con otros grupos
