@@ -101,3 +101,20 @@ Repasamos punto por punto el enunciado, la ficha, el contrato y las reglas. Lo q
 | `docker compose up -d --build` recrea las dos réplicas a la vez: **3,2 s caído** en cada actualización | `desplegar.sh`: réplicas nuevas junto a las viejas, quitar las viejas y recargar nginx. 3 de 3 al 100 % (p99 < 10 ms); con una versión rota deja las viejas | sonda en WSL |
 | `docker kill` de las dos réplicas: nadie las levanta | `vigilar.sh` con cron (mira cada 10 s): de vuelta en 9,5 s | sonda en WSL |
 | README y contrato anunciaban prioridades («urgente», «critica», «media») que quitamos al simplificar | documentación corregida | — |
+
+## CI en GitHub (12/12): réplica recién arrancada e Identidad lenta
+
+El CI falló desde la primera ejecución en el escenario 2 de `pruebas/ensayo.py`: 5 de unas 3.600 peticiones
+agotaban el plazo de 5 s, todas en la réplica que el escenario anterior mata y vuelve a arrancar. Lo
+reprodujimos en Linux con 2 CPU (como la máquina de GitHub para repositorios privados): las peticiones lentas
+tardaban 1,6 s, 2,4 s, 3,2 s, 4,1 s… (una ida y vuelta a Identidad más cada una). La réplica arrancaba **sin
+claves**, todos los hilos esperaban al cerrojo y **cada uno, al cogerlo, volvía a pedir el JWKS**. En nuestro
+portátil (más CPU) no se veía. En la ciudad pasaría al reiniciarse una réplica con Identidad lenta.
+
+| Arreglo | Prueba |
+|---|---|
+| al coger el cerrojo, si otro hilo ya trajo las claves, se usan (`auth.py`, punto 3) | `test_arranque_en_frio_solo_un_hilo_va_a_identidad` (falla con el código anterior: 8 descargas en fila) |
+| `pruebas/ensayo.py` guarda el tipo de error (p. ej. `ReadTimeout`) en vez de «error» | el ensayo con 2 CPU: 18/18 dos veces |
+
+El trabajo `docker` del CI no había llegado a ejecutarse nunca: lo simulamos igual (copia limpia, `.env` del
+ejemplo) en WSL: `nginx -t`, arranque, humo, carga (sonda al 100 %) y ataque 18/18.

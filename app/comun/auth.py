@@ -22,6 +22,8 @@ TTL = float(os.environ.get("JWKS_TTL", "600"))  # 10 minutos (las pruebas lo aco
 #  2. Un token con «kid» inventado obliga a recargar; como mucho una recarga así cada 10 s.
 #  3. Si las claves han caducado, SOLO un hilo va a Identidad; los demás siguen con las que hay (antes
 #     esperaban todos al cerrojo: con Identidad lenta, parones de 2 s para todas las peticiones).
+#     Sin claves (réplica recién arrancada) sí esperan, pero al entrar miran si otro hilo ya las trajo:
+#     si no, cada uno volvía a pedirlas en fila (con Identidad a 0,8 s, el sexto esperaba más de 5 s).
 COPIA = os.path.join(os.path.dirname(config.DB_RUTA) or ".", "jwks_cache.json")
 FORZAR_CADA = 10.0
 
@@ -51,6 +53,8 @@ def _cargar_jwks(forzar=False):
     if not _cache["claves"]:
         _cerrojo.acquire()                                                  # sin claves no queda otra que esperar
     try:
+        if not forzar and _cache["claves"] and time.time() < _cache["hasta"]:
+            return _cache["claves"]                                         # (3) otro hilo ya las trajo
         if forzar:
             _cache["forzado"] = ahora
         try:
