@@ -53,6 +53,8 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 - [ ] Proteger `main` y `develop` (Settings → Branches), si GitHub lo permite en un repo privado gratuito.
 - [ ] Desplegar en la máquina: `.env` con la clave real, `CIUDAD_JSON=/ciudad/ciudad.json`, `IDENTIDAD_URL` vacía; `docker compose up -d --build`.
 - [ ] Poner `vigilar.sh` en el cron de la máquina (línea en el README).
+- [ ] Pasar nuestra URL (`http://<IP de la máquina>`, puerto 80) a los grupos que nos llaman (P01, P03, P04, P05, P06, P08) cuando estemos desplegados. P05 la pidió el 12/12.
+- [ ] Usuario ciudadano de prueba en Identidad (P01) para comprobar buzones con su propio token (el buzón solo lo abre su dueño o el inspector; con un token de servicio da 403). Lo pidió P05 el 12/12.
 - [ ] Capturas para EVIDENCIAS: `docker compose ps`, panel, ensayo del 11.
 - [ ] Rellenar «Ensayo del 11», «Ventana sin aviso» y «Día 18» en EVIDENCIAS.
 - [ ] Decidir `LIMITE_RPS`: el límite se cuenta por proceso (2 réplicas × 2 procesos ≈ 80 peticiones/s por usuario). Bajarlo a 5 o explicarlo en un ADR.
@@ -83,3 +85,4 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | 11/12 | `acuerdo/p05-cobro` | P05 añade `cobro_estado: "rechazado"` al evento del IBAN no verificado y manda `contribuyente` = `destinatario`, sin texto (sin cambios de código; prueba actualizada) |
 | 11/12 | `acuerdo/p01-tokens` | P01: solo por evento; las claves rotadas siguen 15 min en el JWKS; `iat`/`exp` en segundos UNIX → el token de servicio se renueva según su `exp` (antes dependía del formato de `expira_en`) |
 | 11/12 | `acuerdo/p05-cerrado` | P05 cierra: cada evento con un uuid nuevo (el segundo no se descarta como repetido) y de momento solo el motivo `iban_no_verificado` |
+| 12/12 | `docs/pendientes-url` | Tareas nuevas: pasar nuestra URL a los demás grupos al desplegar y usuario de prueba para mirar buzones (lo pidió P05) |
