@@ -7,6 +7,7 @@ import time
 import uuid
 
 import httpx
+import jwt
 
 from app import config
 from app.comun.registro import id_peticion
@@ -28,7 +29,10 @@ def token_servicio() -> str:
                        json={"usuario": config.SERVICIO_USUARIO, "clave": config.SERVICIO_CLAVE})
         r.raise_for_status()
         d = r.json()
-        _token.update(valor=d["token"], hasta=time.time() + d.get("expira_en", 900))
+        # P02: la caducidad se lee del propio token («exp», segundos UNIX, confirmado por P01). «expira_en»
+        # no tiene formato fijado en el contrato: si fuera una fecha, no renovaríamos nunca el token.
+        exp = jwt.decode(d["token"], options={"verify_signature": False}).get("exp")
+        _token.update(valor=d["token"], hasta=float(exp) if exp else time.time() + 900)
         return _token["valor"]
 
 

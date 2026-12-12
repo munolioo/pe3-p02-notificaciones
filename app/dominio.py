@@ -37,7 +37,7 @@ DEPENDENCIAS = ["identidad"]
 # Prioridades: el contrato solo dice «texto de 1 a 200». La ficha habla de «alta (112, fraude)» y «normales».
 # Cualquier otro valor cuenta como normal (no damos 400: el contrato lo permite).
 PESOS = {"alta": 2, "112": 2, "fraude": 2, "normal": 1, "baja": 0}
-CANALES = {"sms", "correo", "email", "push"}         # otro canal → «fallida» (no hay proveedor para él)
+CANALES = {"sms", "correo", "email", "push", "app"}  # otro canal → «fallida» (no hay proveedor para él). «app» = push (P04)
 UMBRAL_COLA = int(os.environ.get("ALERTA_COLA", "1000"))
 UMBRAL_ESPERA_ALTA = float(os.environ.get("ALERTA_ESPERA_ALTA_S", "10"))
 LATIDO = os.environ.get("LATIDO", os.path.join(os.path.dirname(config.DB_RUTA) or ".", "latido_trabajador"))
@@ -100,13 +100,13 @@ def crear(n: NuevaNotificacion,
 
 
 # ───────────── GET /v1/notificaciones/{id}
-@router.get("/v1/notificaciones/{nid}")
-def estado(nid: str, u: dict = Depends(auth.usuario_actual)):
+@router.get("/v1/notificaciones/{id}")                 # «id», como en el contrato (el OpenAPI publicado coincide)
+def estado(id: str, u: dict = Depends(auth.usuario_actual)):
     with lectura() as c:
         f = c.execute("SELECT id, emisor, destinatario, canal, prioridad, estado, intentos, motivo, creado, entregado"
-                      " FROM notificaciones WHERE id=?", (nid,)).fetchone()
+                      " FROM notificaciones WHERE id=?", (id,)).fetchone()
     if not f:
-        raise HTTPException(404, {"error": "no_existe", "detalle": f"notificación {nid}"})
+        raise HTTPException(404, {"error": "no_existe", "detalle": f"notificación {id}"})
     if f["emisor"] != u["sub"] and u.get("rol") != "inspector":           # autorización POR OBJETO
         raise HTTPException(403, {"error": "no_es_tuya", "detalle": "solo el emisor o un inspector"})
     return dict(f)
@@ -167,16 +167,21 @@ def auditoria(c) -> dict:
 
 
 # ───────────── eventos que consumimos
-# tipo → (prioridad, plantilla de texto). Los campos de «datos» se acuerdan con cada grupo; mientras tanto
-# buscamos el destinatario en los nombres más probables y nunca fallamos (un fallo haría reintentar al emisor).
+# tipo → (prioridad, plantilla de texto). Los campos de «datos» se acuerdan con cada grupo (README, «Acuerdos
+# con otros grupos»); mientras tanto buscamos el destinatario en los nombres más probables y nunca fallamos
+# (un fallo haría reintentar al emisor).
 EVENTOS = {
     "sesion.sospechosa": ("alta", "Inicio de sesión sospechoso en tu cuenta. Si no has sido tú, avisa."),
     "incidente.asignado": ("alta", "Emergencia 112: tu incidente {id} ya está asignado."),
     "pago.rechazado": ("normal", "Tu pago {id} ha sido rechazado."),
     "declaracion.resuelta": ("normal", "Tu declaración {id} está resuelta."),
 }
+# datos.motivo → otro texto (acordado con P05: el cobro o la devolución no se pudo hacer)
+TEXTO_MOTIVO = {"iban_no_verificado": "No hemos podido cobrar ni devolver tu declaración {id}: "
+                                      "la cuenta no está verificada. Revisa tu IBAN en Hacienda."}
 CLAVES_DESTINATARIO = ("destinatario", "usuario", "sub", "ciudadano", "titular", "pagador", "paciente",
                        "contribuyente", "afectado", "llamante", "cliente")
+CLAVES_REFERENCIA = ("id", "declaracion", "incidente_id")   # el id de lo avisado: P05 «declaracion», P08 «incidente_id»
 
 
 def _destinatario(datos: dict) -> str | None:
@@ -197,8 +202,12 @@ def al_recibir_evento(c, evento: dict):
         log.warning("evento sin destinatario", extra={"extra_json": {"tipo": tipo, "evento": evento.get("id")}})
         return
     prioridad, plantilla = EVENTOS[tipo]
+    motivo = datos.get("motivo")
+    if isinstance(motivo, str) and motivo in TEXTO_MOTIVO:
+        plantilla = TEXTO_MOTIVO[motivo]
     canal = datos.get("canal") if isinstance(datos.get("canal"), str) and datos["canal"] in CANALES else "push"
-    texto = plantilla.format(id=str(datos.get("id", ""))[:40])
+    ref = next((datos[k] for k in CLAVES_REFERENCIA if datos.get(k)), "")
+    texto = plantilla.format(id=str(ref)[:40])
     encolar(c, str(evento.get("origen") or "desconocido")[:200], dest, canal, texto, prioridad,
             origen_evento=str(evento["id"]))
 

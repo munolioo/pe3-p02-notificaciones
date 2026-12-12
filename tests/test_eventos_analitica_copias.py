@@ -216,3 +216,66 @@ def test_outbox_descarta_si_el_destino_lo_rechaza(cli, cola_vacia, monkeypatch):
             enviado, intentos = c.execute("SELECT enviado, intentos FROM outbox").fetchone()
         assert (enviado, intentos) == ((2, 0) if codigo == 404 else (0, 1))
     assert eventos.pendientes() == 1          # solo cuenta el 429 (pendiente de reintento)
+
+
+def test_acuerdo_p05_declaracion_resuelta(cli, cola_vacia):
+    """Formato acordado con P05 (README, «Acuerdos con otros grupos»)."""
+    ev = evento("declaracion.resuelta", {"destinatario": "ciudadano-7", "declaracion": "dec-2026-42", "ejercicio": 2025,
+                                         "resultado": "a_devolver", "importe_cent": 31250}, origen="hacienda")
+    for _ in range(2):                                                  # el reintento de su outbox → 200
+        assert cli.post("/v1/eventos", json=ev, headers=SERV).status_code == 200
+    av = avisos()
+    assert len(av) == 1 and av[0]["destinatario"] == "ciudadano-7" and av[0]["prioridad"] == "normal"
+    assert "dec-2026-42" in av[0]["texto"]
+
+
+def test_acuerdo_p08_incidente_asignado(cli, cola_vacia):
+    """Formato acordado con P08 (README, «Acuerdos con otros grupos»)."""
+    ev = evento("incidente.asignado", {"llamante": "ciudadano-3", "incidente_id": "inc-0815"}, origen="emergencias")
+    assert cli.post("/v1/eventos", json=ev, headers=SERV).json() == {"estado": "procesado"}
+    av = avisos()
+    assert len(av) == 1 and av[0]["destinatario"] == "ciudadano-3" and av[0]["prioridad"] == "alta"
+    assert "inc-0815" in av[0]["texto"]
+
+
+def test_acuerdo_p01_sesion_sospechosa(cli, cola_vacia):
+    """Formato acordado con P01 (README, «Acuerdos con otros grupos»)."""
+    ev = evento("sesion.sospechosa", {"usuario": "ciudadano-9"}, origen="identidad")
+    assert cli.post("/v1/eventos", json=ev, headers=SERV).json() == {"estado": "procesado"}
+    av = avisos()
+    assert len(av) == 1 and av[0]["destinatario"] == "ciudadano-9" and av[0]["prioridad"] == "alta"
+
+
+def test_acuerdo_p05_iban_no_verificado(cli, cola_vacia):
+    """P05: si en 24 h no verifican el IBAN, llega otro evento de la misma declaración con un motivo."""
+    base = {"destinatario": "ciudadano-7", "contribuyente": "ciudadano-7", "declaracion": "dec-2026-42",
+            "ejercicio": 2025, "resultado": "a_devolver", "importe_cent": 31250}
+    for datos in (base, base | {"cobro_estado": "rechazado", "motivo": "iban_no_verificado"}, base | {"motivo": ["raro"]}):
+        assert cli.post("/v1/eventos", json=evento("declaracion.resuelta", datos, "hacienda"), headers=SERV).status_code == 200
+    textos = [a["texto"] for a in avisos()]
+    assert len(textos) == 3 and all("dec-2026-42" in t and len(t) <= 200 for t in textos)
+    assert "no está verificada" in textos[1] and "no está verificada" not in textos[0] + textos[2]
+
+
+def test_eventos_como_los_manda_el_repositorio_de_la_clase(cli, cola_vacia):
+    """Sobre idéntico al de app/comun/eventos.publicar del repositorio de la clase (12/12): «fecha» con
+    datetime.now(timezone.utc).isoformat() (microsegundos y +00:00) y «origen» = SERVICIO. Datos reales de
+    su código: P08 (DatosAvisoAsignacion.model_dump()) y P01 (registro.creado, el ejemplo de la plantilla)."""
+    from datetime import datetime, timezone
+
+    def sobre(tipo, origen, datos):
+        return {"id": uuid.uuid4().hex, "tipo": tipo, "origen": origen,
+                "fecha": datetime.now(timezone.utc).isoformat(), "datos": datos}
+    p08 = sobre("incidente.asignado", "emergencias",
+                {"incidente_id": "inc-1", "gravedad": 5, "llamante": "ciudadano-4", "prioridad": "alta"})
+    p05 = sobre("declaracion.resuelta", "hacienda",
+                {"declaracion": "d-1", "destinatario": "ciudadano-5", "contribuyente": "ciudadano-5",
+                 "ejercicio": 2025, "resultado": "a_pagar", "importe_cent": 1000})
+    p01 = sobre("registro.creado", "identidad", {"id": "r-1", "dueno": "ciudadano-6"})
+    for ev, esperado in ((p08, "procesado"), (p05, "procesado"), (p01, "procesado"), (p08, "repetido")):
+        r = cli.post("/v1/eventos", json=ev, headers=SERV | {"Idempotency-Key": ev["id"]})
+        assert (r.status_code, r.json()) == (200, {"estado": esperado})
+    av = {a["destinatario"]: a for a in avisos()}
+    assert set(av) == {"ciudadano-4", "ciudadano-5"}                   # registro.creado no genera aviso
+    assert av["ciudadano-4"]["prioridad"] == "alta" and "inc-1" in av["ciudadano-4"]["texto"]
+    assert av["ciudadano-5"]["emisor"] == "hacienda" and "d-1" in av["ciudadano-5"]["texto"]

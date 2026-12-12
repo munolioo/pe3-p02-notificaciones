@@ -26,7 +26,7 @@ Sin Docker (Windows, PowerShell):
 
 ```powershell
 python -m venv .venv; .venv\Scripts\Activate.ps1; pip install -r requirements.txt
-python -m pytest -q                  # 82 pruebas unitarias, de contrato y de entradas incorrectas
+python -m pytest -q                  # 94 pruebas unitarias, de contrato y de entradas incorrectas
 python -m pruebas.conformidad        # 40 comprobaciones contra procesos reales (2 réplicas, trabajador, identidad)
 python -m pruebas.caos 2000          # prueba de caos propia: kill -9 durante la carga + invariantes
 python -m pruebas.escalones 10       # carga por escalones: dónde está el techo
@@ -52,7 +52,7 @@ Panel en vivo: `http://localhost/panel` · estado de la cola: `/metricas/cola` �
 | contrato común | — | `/salud/vivo`, `/salud/listo`, `/info`, `/metricas`, `/v1/auditoria`, `/v1/eventos` (plantilla) |
 
 **Prioridad:** `alta` (y `112`, `fraude`) > `normal` (y cualquier otro texto) > `baja`. Mayúsculas y espacios no importan.
-**Canal:** `sms`, `correo`/`email`, `push`. Otro canal se acepta (202), pero acaba en `fallida`, sin reintentos.
+**Canal:** `sms`, `correo`/`email`, `push`/`app`. Otro canal se acepta (202), pero acaba en `fallida`, sin reintentos.
 **Eventos que consumimos:** `sesion.sospechosa` y `incidente.asignado` (prioridad alta), `pago.rechazado` y
 `declaracion.resuelta` (normal). **Publicamos** `notificacion.enviada` y `notificacion.fallida` al servicio emisor
 **solo si está en `EVENTOS_NOTIFICACION_A`** (vacía por defecto): ninguna ficha los consume, y enviarlos a todos
@@ -79,10 +79,28 @@ cola de eventos no se vaciaría nunca.
 | `app/main.py`, `app/comun/auth.py`, `cliente.py`, `eventos.py` | **cambiados** tras la simulación del ensayo (ADR-04), marcados con «P02» | S2, S8, S10 |
 | `compose.yaml`, `Dockerfile`, `nginx.conf` | trabajador, volumen de copias, errores de nginx en JSON | S10, S11 |
 | `tests/`, `pruebas/` | pruebas unitarias, arnés con procesos reales, caos, carga, conformidad, humo | R5 |
-| `docs/` | decisiones de diseño (ADR) | — |
+| `docs/` | decisiones de diseño (ADR), despliegue en AWS y seguimiento | — |
+| `contrato/oficial/` | copia **sin tocar** del contrato del profesor: `tests/test_openapi.py` comprueba que el nuestro solo añade y que la API publica lo mismo | S4 |
 | `app/comun/idempotencia.py`, `proteccion.py`, `registro.py` | de la plantilla, sin tocar | — |
 
+## Acuerdos con otros grupos
+
+Qué falta por acordar, preguntas pendientes y registro de cambios: [`docs/SEGUIMIENTO.md`](docs/SEGUIMIENTO.md).
+
+Lo que cada grupo nos manda y cómo lo tratamos. El destinatario es siempre el `sub` de Identidad (así el
+usuario puede abrir su buzón con su token). Un id de evento repetido → 200 `{"estado": "repetido"}`.
+
+| Grupo | Vía | Campos de `datos` | Prioridad | Fecha |
+|---|---|---|---|---|
+| P01 Identidad | solo el evento `sesion.sospechosa`. Solo por evento. Además nos da los tokens: duran 15 min, `iat`/`exp` en segundos UNIX (renovamos 60 s antes de su `exp`) y rota las claves a menudo; las anteriores siguen publicadas en el JWKS 15 min más (un `kid` nuevo nos hace recargar el JWKS) | `usuario` (el id de Identidad = `sub`) | alta | 11/12 |
+| P05 Hacienda | solo el evento `declaracion.resuelta` (outbox, reintenta hasta 2xx); sin `POST` | `destinatario` (sub; también en `contribuyente`), `declaracion` (id), `ejercicio`, `resultado` (`a_pagar`/`a_devolver`/`cero`), `importe_cent`; sin texto: lo ponemos nosotros. Si en 24 h no verifican el IBAN, llega otro evento de la misma declaración (con otro `id` de evento: siempre un uuid nuevo) con `cobro_estado: "rechazado"` y `motivo: "iban_no_verificado"` → aviso «no hemos podido cobrar ni devolver… la cuenta no está verificada» | normal | 11/12 |
+| P08 Emergencias | evento `incidente.asignado` (outbox, reintentos); el `POST` directo solo para avisos distintos (nunca el mismo dos veces) | `llamante` (sub de quien registró el incidente), `incidente_id` | alta (en el evento y en el `POST`) | 11/12 |
+| P04 Banco | solo `POST /v1/notificaciones` (cuenta `servicio-banco`); `Idempotency-Key` = `banco-{id_movimiento}-{entrada\|salida}`, la misma en los reintentos y con el mismo cuerpo | `destinatario` = titular (sub), `texto` < 200 (lo ponen ellos), canal `push` (o `app`) | normal | 11/12 |
+
 ## Desplegar en la máquina de la ciudad
+
+No hay máquina del profesor: desplegamos en AWS. Paso a paso (máquina, puertos, Elastic IP, cron, avisar a la
+ciudad): [`docs/DESPLIEGUE_AWS.md`](docs/DESPLIEGUE_AWS.md). Resumen:
 
 ```bash
 ssh pareja@IP
