@@ -1,5 +1,7 @@
 # P02 · Notificaciones · Ciudad crítica · PE3 · Sistemas Distribuidos · UDIT
 
+[![CI](https://github.com/munolioo/pe3-p02-notificaciones/actions/workflows/ci.yml/badge.svg)](https://github.com/munolioo/pe3-p02-notificaciones/actions/workflows/ci.yml)
+
 Enviamos avisos (SMS, correo y push simulados) en nombre de los demás servicios de la ciudad.
 **Aceptamos rápido (202) y entregamos después**, de forma asíncrona y por prioridad: un aviso del 112 o de
 fraude adelanta a miles de avisos normales. Contrato: [`contrato/P02_notificaciones.openapi.yaml`](contrato/P02_notificaciones.openapi.yaml).
