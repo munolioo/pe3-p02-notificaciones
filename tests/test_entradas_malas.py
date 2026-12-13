@@ -153,6 +153,61 @@ def test_arranque_en_frio_solo_un_hilo_va_a_identidad(monkeypatch):
     [h.join() for h in hilos]
     assert len(llamadas) == 1 and time.perf_counter() - t < 0.6    # antes: 8 llamadas y 2,4 s
 
+
+def test_rotacion_de_claves_con_peticiones_a_la_vez(monkeypatch):
+    """Identidad cambia de clave (P01 lo hace al reiniciar: «kid» nuevo) y llegan 8 peticiones a la vez con
+    tokens firmados con ella. Antes: una iba a por la clave nueva y las demás se comprobaban con las viejas
+    → 401 (5 de 2.000 en AWS el 13/12). Ahora esperan a esa descarga: todas válidas y UNA sola descarga."""
+    import json
+    import threading
+    import time
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from app.comun import auth
+
+    vieja = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(CLAVE.public_key())) | {"kid": "nueva"}
+    llamadas = []
+    def lenta():
+        llamadas.append(1)
+        time.sleep(0.3)
+        return {"keys": [jwk]}
+    monkeypatch.setattr(auth, "_pedir_claves", lenta)
+    monkeypatch.setattr(auth, "_cache", {"claves": {"vieja": vieja.public_key()}, "hasta": time.time() + 600, "forzado": 0.0})
+    tok = jwt.encode({"sub": "servicio-hacienda", "rol": "servicio", "exp": int(time.time()) + 900},
+                     CLAVE, algorithm="RS256", headers={"kid": "nueva"})
+    resultados = []
+    def una():
+        try:
+            resultados.append(auth.verificar(tok)["sub"])
+        except Exception as e:
+            resultados.append(getattr(e, "status_code", e))
+    hilos = [threading.Thread(target=una) for _ in range(8)]
+    [h.start() for h in hilos]
+    [h.join() for h in hilos]
+    assert resultados == ["servicio-hacienda"] * 8, resultados
+    assert len(llamadas) == 1
+
+
+def test_kid_inventado_no_hace_esperar_ni_descargar_de_mas(monkeypatch):
+    """Lo de antes no abre la puerta a un ataque: con un «kid» inventado sigue habiendo como mucho una
+    descarga cada 10 s, y las peticiones con la clave buena no esperan nunca."""
+    import json
+    import time
+    from app.comun import auth
+
+    llamadas = []
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(CLAVE.public_key())) | {"kid": "buena"}
+    monkeypatch.setattr(auth, "_pedir_claves", lambda: llamadas.append(1) or {"keys": [jwk]})
+    monkeypatch.setattr(auth, "_cache", {"claves": {"buena": CLAVE.public_key()}, "hasta": time.time() + 600, "forzado": 0.0})
+    falso = jwt.encode({"sub": "x", "exp": int(time.time()) + 900}, CLAVE, algorithm="RS256", headers={"kid": "inventado"})
+    t = time.perf_counter()
+    for _ in range(50):
+        try:
+            auth.verificar(falso)
+        except Exception as e:
+            assert e.status_code == 401
+    assert len(llamadas) <= 1 and time.perf_counter() - t < 1
+
 @pytest.mark.parametrize("expira_en", [900, None, "fecha"])
 def test_token_de_servicio_caduca_segun_su_exp(monkeypatch, expira_en):
     """P01: «exp» del token en segundos UNIX. «expira_en» puede venir en segundos, como fecha o no venir:
