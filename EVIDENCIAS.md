@@ -46,6 +46,75 @@ Detalle: `docs/ADR-04-hallazgos-ensayo.md`, segunda ronda.
 |---|---|---|---|
 | | | | |
 
+## Las tres preguntas de la ficha (13 de diciembre, en la máquina de AWS)
+
+Medido contra `http://16.16.148.126` con tokens reales de Identidad (P01): `servicio-notificaciones` para
+enviar e `inspector-2` para leer. Script: `pruebas/preguntas_ficha.py` (se puede lanzar en la defensa).
+
+**1. Si llegan 2.000 avisos en un minuto, ¿la API sigue respondiendo 202 en milisegundos? ¿Dónde se acumulan?**
+
+Sí. 2.000 POST en 60 s (33/s, 8 conexiones):
+
+| Medida | Resultado |
+|---|---|
+| Respuestas | 1.995 × 202 y 5 × 401 (ver abajo; arreglado) |
+| Latencia **dentro del servidor** (registros de la API) | p50 **3 ms** · p95 5 ms · p99 **8 ms** · máx 198 ms |
+| Latencia vista desde el cliente (Madrid → Estocolmo) | p50 57 ms · p99 87 ms (casi todo es red) |
+| Sonda `/salud/listo` durante la prueba | 100 % (73 de 73) |
+| Cola máxima | 2 avisos: los 2 trabajadores vacían más deprisa de lo que llegan |
+
+El POST solo hace **un INSERT** en la tabla `notificaciones` (SQLite en modo WAL, en el volumen `datos`) con
+`estado='en_cola'`, y responde 202: no espera a la entrega (`app/dominio.py`, `encolar`). Ahí se acumulan:
+en esa tabla, en disco, así que sobreviven a que se caiga una réplica o el trabajador. Los dos trabajadores
+la vacían por lotes. Lo que se acumula se ve en `/metricas/cola` y en `/panel` (cuántos hay en cola por
+prioridad y cuánto lleva esperando el más antiguo). Con los trabajadores parados (pregunta 3) la API siguió
+dando 202 y se acumularon 601 en la tabla: la cola crece, la API no se frena.
+
+Límite: con un solo emisor caben unos 40 avisos/s (20/s por emisor en cada una de las 2 réplicas, con
+ráfagas del doble); por encima, 429 con `Retry-After` para que el emisor reintente con la misma clave.
+2.000 por minuto (33/s) cabe sin un solo 429.
+
+*Las 5 respuestas 401* fueron las 5 primeras peticiones, a la vez: P01 había cambiado su clave de firma
+(«kid» nuevo al reiniciar) y, mientras un hilo traía la clave nueva, los demás comprobaban con la vieja.
+Arreglado el 13/12 (`app/comun/auth.py`, punto 4): ahora esperan a esa descarga. Prueba nueva:
+`test_rotacion_de_claves_con_peticiones_a_la_vez` (fallaba antes del arreglo con 401, pasa después).
+
+**2. ¿Cómo garantizáis que una notificación llega al buzón como mucho una vez si el trabajador cae a mitad?**
+
+Con dos cosas (`app/trabajador.py`, `una_vuelta`):
+
+1. **Una sola transacción** (`BEGIN IMMEDIATE`) por lote: el INSERT en `buzon`, el cambio a
+   `estado='enviada'` y el evento del outbox se confirman juntos con un solo COMMIT. Si el trabajador muere
+   antes del COMMIT, SQLite deshace todo: el aviso sigue `en_cola` y otro trabajador lo entrega después
+   (no se pierde). Si muere después, ya está `enviada` y nadie lo vuelve a coger (no se repite).
+2. **`notificacion_id` es la PRIMARY KEY de `buzon`**: aunque hubiera un fallo en el código, la base de datos
+   no deja guardar dos copias del mismo aviso.
+
+Además, el `UPDATE … WHERE estado='en_cola'` y el `BEGIN IMMEDIATE` evitan que los dos trabajadores cojan el
+mismo aviso, y el POST con la misma `Idempotency-Key` devuelve el mismo id, así que un reintento del emisor
+tampoco crea un segundo aviso.
+
+Prueba: `pruebas/caos.py` mata con `kill -9` al trabajador (y a las réplicas) en mitad de 1.500 avisos y
+comprueba «ningún aviso dos veces en el buzón», «en_buzon == entregadas» y «aceptadas = entregadas +
+fallidas + en_cola». Última ejecución: 13/12, todo OK.
+
+**3. Enseñad que un aviso de prioridad alta adelanta a los normales con la cola llena.**
+
+En AWS: `docker compose pause trabajador` (la API sigue atendiendo), 600 avisos normales y **después** 1 alto
+al mismo destinatario, `docker compose unpause trabajador`:
+
+| Medida | Resultado |
+|---|---|
+| Cola antes de reanudar | 601 (600 normales + 1 alta), todos aceptados con 202 |
+| Posición en la que se entregó el alta (lo lee `inspector-2` en el buzón) | **1 de 601** |
+| Normales entregadas antes que el alta | **0** |
+| Cola vacía tras reanudar | 0,3 s |
+
+Por qué: al encolar se guarda un `peso` (alta = 2, normal = 1, baja = 0) y el trabajador coge cada lote con
+`ORDER BY peso DESC, creado`: primero la prioridad y, dentro de la misma prioridad, el más antiguo. Hay un
+índice para esa consulta, así que no se ralentiza con la cola llena. Los reintentos de un aviso alto también
+esperan menos (`espera_reintento`).
+
 ## Ventana sin aviso (14–17 de diciembre)
 
 | Cuándo (hora) | Qué nos hizo el profesor | Qué vimos en el panel | Qué falló | Qué cambiamos (commit) |
