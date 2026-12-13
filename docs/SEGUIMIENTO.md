@@ -13,7 +13,7 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | P01 Identidad | evento `sesion.sospechosa`; además emite y firma los tokens | ✅ acordado 11/12 | `acuerdo/p01-identidad`, `acuerdo/p01-tokens` |
 | P03 Pagos | `POST` y evento `pago.rechazado` | ⏳ sin respuesta | — |
 | P04 Banco | solo `POST` | ✅ acordado 11/12 | `acuerdo/p04-banco` · `2db5560` |
-| P05 Hacienda | solo evento `declaracion.resuelta` (también con `motivo: "iban_no_verificado"`) | ✅ cerrado 11/12 (si añaden otro `motivo`, avisan antes con su texto) | `acuerdo/p05-p08` · `a05bcc5`, `acuerdo/p05-iban` |
+| P05 Hacienda | solo evento `declaracion.resuelta` (también con `motivo: "iban_no_verificado"`) | ✅ cerrado 11/12 (si añaden otro `motivo`, avisan antes con su texto). **Probado de verdad 12/12**: su `declaracion.resuelta` real llegó al buzón de `usuario-1` al primer intento. Falta el segundo (IBAN no verificado), lo mandarán más adelante | `acuerdo/p05-p08` · `a05bcc5`, `acuerdo/p05-iban` |
 | P06 Hospital | `POST` | ⏳ sin respuesta | — |
 | P07 Aseguradora | nada (no tenemos relación) | — | — |
 | P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12 | `acuerdo/p05-p08` · `975f77d` |
@@ -50,6 +50,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 
 - **P01 Identidad** (contestado el 11/12: usuario en `datos.usuario`, JWKS con `kid`, `POST /v1/tokens`, tokens de 15 min, claves rotadas a menudo)
   - ¿Pueden crear un usuario ciudadano de prueba para comprobar el buzón juntos?
+- ~~**P01 Identidad**: credenciales con 401~~ **Resuelto (12/12)**: la clave tenía otra `_` en medio que no habíamos copiado. Con la clave exacta, token real (RS256, `sub` = `servicio-notificaciones`, `rol` = `servicio`, 900 s) y prueba de punta a punta desde fuera contra `http://16.16.148.126`: 202, idempotencia, `enviada` en 1 intento, 401 sin token y con token falso.
 - **P03 Pagos**
   - En `pago.rechazado` solo tienen `pagador_iban`: ¿pueden mandar el `sub` del pagador en `datos.destinatario`? Si no, el aviso se descarta.
   - ¿Avisan por las dos vías (`POST` y evento) del mismo pago? Proponemos solo el evento, para no duplicar.
@@ -77,17 +78,20 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 ## Tareas pendientes del equipo
 
 - [ ] Invitar al profesor al repositorio (falta su usuario de GitHub).
-- [ ] Comprobar que el CI sale en verde en GitHub Actions y poner la insignia en el README. (Fallaba desde el principio: arreglado el 12/12, falta verlo en verde.)
+- [x] CI en verde en GitHub Actions (12/12).
+- [ ] Poner la insignia del CI en el README.
 - [ ] Proteger `main` y `develop` (Settings → Branches), si GitHub lo permite en un repo privado gratuito.
-- [ ] Crear la máquina en AWS (`t3.medium`, Ubuntu 24.04, puertos 22 y 80, **Elastic IP**, alerta de gasto) y desplegar: [`docs/DESPLIEGUE_AWS.md`](DESPLIEGUE_AWS.md).
-- [ ] Antes de desplegar: PR `develop` → `main` (se despliega `main`).
+- [x] Crear la máquina en AWS y desplegar (12/12): `http://16.16.148.126`, `c7i-flex.large`, `eu-north-1`. [`docs/DESPLIEGUE_AWS.md`](DESPLIEGUE_AWS.md).
+- [ ] Alerta de gasto en AWS Budgets (20 $).
+- [x] PR `develop` → `main` antes de desplegar (PR #1, 12/12).
 - [ ] Después del 18: terminar la instancia y liberar la Elastic IP.
-- [ ] Poner `vigilar.sh` en el cron de la máquina (línea en el README).
-- [ ] Pasar nuestra URL (`http://<IP de la máquina>`, puerto 80) a los grupos que nos llaman (P01, P03, P04, P05, P06, P08) cuando estemos desplegados. P05 la pidió el 12/12.
+- [x] `vigilar.sh` en el cron de la máquina (12/12): una réplica matada con `docker kill` vuelve sana en 15 s.
+- [x] Nuestra URL `http://16.16.148.126` en el `ciudad.json` de la clase (PR #44, 12/12). Hacienda ya nos llama.
 - [ ] Poner nuestra IP en el `ciudad.json` del repositorio de la clase: PR con solo esa línea (rama `e02/ip-ciudad`, mensaje «E02: …», según su CONTRIBUTING).
 - [ ] En la máquina: copiar ese `ciudad.json` a `ciudad/ciudad.json` y poner `CIUDAD_JSON=/ciudad/ciudad.json` en el `.env`.
 - [ ] (Opcional) README en `app/src/02-Notificaciones/` del repositorio de la clase con el enlace a nuestro repositorio.
-- [ ] Usuario ciudadano de prueba en Identidad (P01) para comprobar buzones con su propio token (el buzón solo lo abre su dueño o el inspector; con un token de servicio da 403). Lo pidió P05 el 12/12.
+- [x] Usuarios de prueba de P01 (12/12, compartidos por todos los grupos): `usuario-1` y `usuario-2` (ciudadanos) e `inspector-2` (inspector); las claves están en su README de la rama `Parte-01`. `inspector-1` es del profesor: no se usa.
+- [ ] Comprobar el segundo `declaracion.resuelta` de P05 (`iban_no_verificado`) en el buzón de `usuario-1` cuando lo manden.
 - [ ] Capturas para EVIDENCIAS: `docker compose ps`, panel, ensayo del 11.
 - [ ] Rellenar «Ensayo del 11», «Ventana sin aviso» y «Día 18» en EVIDENCIAS.
 - [ ] Decidir `LIMITE_RPS`: el límite se cuenta por proceso (2 réplicas × 2 procesos ≈ 80 peticiones/s por usuario). Bajarlo a 5 o explicarlo en un ADR.
@@ -123,3 +127,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 12/12 | `arreglo/jwks-arranque-frio` | El CI fallaba siempre: una réplica recién arrancada con Identidad lenta descargaba el JWKS una vez por hilo, en fila (timeouts de 5 s). Arreglado y con prueba; el ensayo guarda el tipo de error (ADR-04) |
 | 12/12 | `docs/despliegue-aws` | No hay máquina del profesor: guía de despliegue en AWS (EC2) y tareas actualizadas |
 | 12/12 | `arreglo/contrato-y-clase` | Verificación antes de pasar a `main`: `GET /v1/notificaciones/{nid}` → `{id}`, como el contrato (el OpenAPI publicado no coincidía); pruebas contra el contrato oficial (`contrato/oficial/`); prueba con el formato exacto del outbox de la clase (P08, P05, P01). JWKS real de P01 comprobado: compatible (RS256, `kid`, `max-age=600`) |
+| 12/12 | `docs/despliegue-hecho` | Desplegado en AWS (`http://16.16.148.126`, `c7i-flex.large`) con `aws_crear_maquina.sh` desde CloudShell; cron de `vigilar.sh`; `/salud/listo` 200 desde fuera. Las credenciales de P01 aún dan 401 |
+| 12/12 | `docs/credenciales-p01` | Credenciales de P01 funcionando (la clave tenía una `_` en medio); puesta en el `.env` del servidor y aplicada con `desplegar.sh` sin cortes. Prueba de punta a punta con token real: OK. P01 rotó su clave de firma (`kid` nuevo) y el servicio la cogió solo |
+| 12/12 | `docs/prueba-con-hacienda` | Primera prueba real entre grupos: el `declaracion.resuelta` de P05 llegó al buzón de `usuario-1`. Con los usuarios reales de P01, 10/10: cada ciudadano solo ve su buzón (403 en el ajeno), el ciudadano no crea avisos ni ve la analítica, el inspector lo ve todo. Conformidad contra la máquina con token real: humo 6/6 y 21/21 |
+| 13/12 | `arreglo/rotacion-de-claves` | Preguntas de la ficha medidas en AWS (EVIDENCIAS): 2.000 avisos/min → 202 en 3 ms (p50 en el servidor), alta adelanta a 600 normales. Aparecieron 5 × 401 al rotar P01 su clave: arreglado (`auth.py`, punto 4) con prueba; pytest 96, conformidad 40/40, caos, ensayo 18/18, Docker 18/18. **Falta desplegarlo** (PR a `main` + `desplegar.sh`) |
