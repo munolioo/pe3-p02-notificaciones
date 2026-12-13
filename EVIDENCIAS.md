@@ -53,15 +53,15 @@ enviar e `inspector-2` para leer. Script: `pruebas/preguntas_ficha.py` (se puede
 
 **1. Si llegan 2.000 avisos en un minuto, ¿la API sigue respondiendo 202 en milisegundos? ¿Dónde se acumulan?**
 
-Sí. 2.000 POST en 60 s (33/s, 8 conexiones):
+Sí. 2.000 POST en 60 s (33/s, 8 conexiones), dos veces: antes y después del arreglo de abajo.
 
-| Medida | Resultado |
-|---|---|
-| Respuestas | 1.995 × 202 y 5 × 401 (ver abajo; arreglado) |
-| Latencia **dentro del servidor** (registros de la API) | p50 **3 ms** · p95 5 ms · p99 **8 ms** · máx 198 ms |
-| Latencia vista desde el cliente (Madrid → Estocolmo) | p50 57 ms · p99 87 ms (casi todo es red) |
-| Sonda `/salud/listo` durante la prueba | 100 % (73 de 73) |
-| Cola máxima | 2 avisos: los 2 trabajadores vacían más deprisa de lo que llegan |
+| Medida | 13/12, versión `ef50643` | 13/12, versión `fca82e0` (con el arreglo) |
+|---|---|---|
+| Respuestas | 1.995 × 202 y 5 × 401 (ver abajo) | **2.000 × 202** |
+| Latencia **dentro del servidor** (registros de la API) | p50 3 ms · p95 5 ms · p99 8,3 ms · máx 198 ms | p50 **3 ms** · p95 4,2 ms · p99 **8,8 ms** · máx 223 ms |
+| Latencia vista desde el cliente (Madrid → Estocolmo) | p50 57 ms · p99 87 ms | p50 57 ms · p99 91 ms (casi todo es red) |
+| Sonda `/salud/listo` durante la prueba | 100 % (73 de 73) | 100 % (73 de 73) |
+| Cola máxima | 2 avisos | 2 avisos: los 2 trabajadores vacían más deprisa de lo que llegan |
 
 El POST solo hace **un INSERT** en la tabla `notificaciones` (SQLite en modo WAL, en el volumen `datos`) con
 `estado='en_cola'`, y responde 202: no espera a la entrega (`app/dominio.py`, `encolar`). Ahí se acumulan:
@@ -78,6 +78,8 @@ ráfagas del doble); por encima, 429 con `Retry-After` para que el emisor reinte
 («kid» nuevo al reiniciar) y, mientras un hilo traía la clave nueva, los demás comprobaban con la vieja.
 Arreglado el 13/12 (`app/comun/auth.py`, punto 4): ahora esperan a esa descarga. Prueba nueva:
 `test_rotacion_de_claves_con_peticiones_a_la_vez` (fallaba antes del arreglo con 401, pasa después).
+Ojo: la segunda medida sale limpia porque el arreglo está desplegado, pero en ella P01 **no** cambió de
+clave (mismo `kid` durante toda la prueba); lo que demuestra el arreglo es esa prueba automática.
 
 **2. ¿Cómo garantizáis que una notificación llega al buzón como mucho una vez si el trabajador cae a mitad?**
 
@@ -105,8 +107,8 @@ al mismo destinatario, `docker compose unpause trabajador`:
 
 | Medida | Resultado |
 |---|---|
-| Cola antes de reanudar | 601 (600 normales + 1 alta), todos aceptados con 202 |
-| Posición en la que se entregó el alta (lo lee `inspector-2` en el buzón) | **1 de 601** |
+| Cola antes de reanudar | 601 (600 normales + 1 alta), todos aceptados con 202 (igual en las dos versiones) |
+| Posición en la que se entregó el alta (lo lee `inspector-2` en el buzón) | **1 de 601** (las dos veces) |
 | Normales entregadas antes que el alta | **0** |
 | Cola vacía tras reanudar | 0,3 s |
 
