@@ -12,8 +12,8 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 |---|---|---|---|
 | P01 Identidad | evento `sesion.sospechosa`; además emite y firma los tokens | ✅ acordado 11/12 | `acuerdo/p01-identidad`, `acuerdo/p01-tokens` |
 | P03 Pagos | `POST` y evento `pago.rechazado` | ⏳ sin respuesta | — |
-| P04 Banco | solo `POST` | ✅ acordado 11/12 | `acuerdo/p04-banco` · `2db5560` |
-| P05 Hacienda | solo evento `declaracion.resuelta` (también con `motivo: "iban_no_verificado"`) | ✅ cerrado 11/12 (si añaden otro `motivo`, avisan antes con su texto). **Probado de verdad 12/12**: su `declaracion.resuelta` real llegó al buzón de `usuario-1` al primer intento. Falta el segundo (IBAN no verificado), lo mandarán más adelante | `acuerdo/p05-p08` · `a05bcc5`, `acuerdo/p05-iban` |
+| P04 Banco | solo `POST` | ✅ acordado 11/12. **Probado de verdad 13/12**: 32 avisos reales de `servicio-banco` (depósitos y transferencias a `prueba-banco-1`/`-2`), los 32 entregados. Pendiente: ¿esos usuarios existen en Identidad? (si no, nadie puede leer su buzón) | `acuerdo/p04-banco` · `2db5560` |
+| P05 Hacienda | solo evento `declaracion.resuelta` (también con `motivo: "iban_no_verificado"`) | ✅ cerrado 11/12 (si añaden otro `motivo`, avisan antes con su texto). **Probado de verdad 12/12**: su `declaracion.resuelta` real llegó al buzón de `usuario-1` al primer intento. El segundo (IBAN no verificado) llegó el 13/12 a las 19:22 | `acuerdo/p05-p08` · `a05bcc5`, `acuerdo/p05-iban` |
 | P06 Hospital | `POST` | ⏳ sin respuesta | — |
 | P07 Aseguradora | nada (no tenemos relación) | — | — |
 | P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12 | `acuerdo/p05-p08` · `975f77d` |
@@ -49,8 +49,13 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 ### A otros grupos
 
 - **P01 Identidad** (contestado el 11/12: usuario en `datos.usuario`, JWKS con `kid`, `POST /v1/tokens`, tokens de 15 min, claves rotadas a menudo)
-  - ¿Pueden crear un usuario ciudadano de prueba para comprobar el buzón juntos?
+  - ~~¿Pueden crear un usuario ciudadano de prueba?~~ Resuelto 12/12: `usuario-1`, `usuario-2`.
+  - ¿Cuándo empiezan a mandar `sesion.sospechosa`? (acordado, aún no ha llegado ninguno)
+  - Su `/info` dice `servicio: ejemplo`, `pareja: P00` (el panel del profesor los mostrará mal).
 - ~~**P01 Identidad**: credenciales con 401~~ **Resuelto (12/12)**: la clave tenía otra `_` en medio que no habíamos copiado. Con la clave exacta, token real (RS256, `sub` = `servicio-notificaciones`, `rol` = `servicio`, 900 s) y prueba de punta a punta desde fuera contra `http://16.16.148.126`: 202, idempotencia, `enviada` en 1 intento, 401 sin token y con token falso.
+- **P04 Banco**
+  - ¿`prueba-banco-1`/`prueba-banco-2` existen en Identidad? Si usan `usuario-1`/`usuario-2`, el titular puede leer el aviso en su buzón.
+  - ¿Han comprobado que repetir un movimiento con la misma `Idempotency-Key` les devuelve el mismo id?
 - **P03 Pagos**
   - En `pago.rechazado` solo tienen `pagador_iban`: ¿pueden mandar el `sub` del pagador en `datos.destinatario`? Si no, el aviso se descarta.
   - ¿Avisan por las dos vías (`POST` y evento) del mismo pago? Proponemos solo el evento, para no duplicar.
@@ -65,7 +70,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 0. ~~¿Cuál es nuestra máquina?~~ Resuelta (12/12): no hay máquina del profesor, cada equipo despliega donde quiera. Nosotros, en AWS.
 1. ~~Forma exacta de `ciudad.json`~~: resuelta (es la del repositorio de la clase).
 11. ¿El repositorio compartido de la clase sustituye al repositorio privado por pareja que pide el enunciado?
-2. Nuestra cuenta de servicio (`SERVICIO_USUARIO`/`SERVICIO_CLAVE`): ¿la da él o la acordamos con P01?
+2. ~~Nuestra cuenta de servicio~~: resuelta (12/12), la creó P01.
 3. `integridad.py`: ¿cuenta los avisos del buzón o solo mira `/v1/auditoria`? ¿Espera más campos que `aceptadas`, `entregadas`, `fallidas`, `en_cola`?
 4. ¿Con qué cuenta hace la carga? Con el límite de 20 peticiones/s por usuario, un solo emisor recibe 429. ¿Podemos subir `LIMITE_RPS` para el rol servicio?
 5. La sonda: ¿solo `GET /salud/listo`? ¿Un 429 ahí cuenta como caída?
@@ -79,7 +84,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 
 - [ ] Invitar al profesor al repositorio (falta su usuario de GitHub).
 - [x] CI en verde en GitHub Actions (12/12).
-- [ ] Poner la insignia del CI en el README.
+- [x] Poner la insignia del CI en el README (13/12).
 - [ ] Proteger `main` y `develop` (Settings → Branches), si GitHub lo permite en un repo privado gratuito.
 - [x] Crear la máquina en AWS y desplegar (12/12): `http://16.16.148.126`, `c7i-flex.large`, `eu-north-1`. [`docs/DESPLIEGUE_AWS.md`](DESPLIEGUE_AWS.md).
 - [ ] Alerta de gasto en AWS Budgets (20 $).
@@ -87,12 +92,13 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 - [ ] Después del 18: terminar la instancia y liberar la Elastic IP.
 - [x] `vigilar.sh` en el cron de la máquina (12/12): una réplica matada con `docker kill` vuelve sana en 15 s.
 - [x] Nuestra URL `http://16.16.148.126` en el `ciudad.json` de la clase (PR #44, 12/12). Hacienda ya nos llama.
-- [ ] Poner nuestra IP en el `ciudad.json` del repositorio de la clase: PR con solo esa línea (rama `e02/ip-ciudad`, mensaje «E02: …», según su CONTRIBUTING).
-- [ ] En la máquina: copiar ese `ciudad.json` a `ciudad/ciudad.json` y poner `CIUDAD_JSON=/ciudad/ciudad.json` en el `.env`.
+- [x] Nuestra IP en el `ciudad.json` de la clase (PR #44, ver arriba).
+- [x] En la máquina: `ciudad/ciudad.json` = el de la clase (actualizado el 13/12 a las 20:05, con banco y emergencias; solo usamos `identidad`). Si cambia, copiarlo otra vez; se lee al arrancar.
 - [ ] (Opcional) README en `app/src/02-Notificaciones/` del repositorio de la clase con el enlace a nuestro repositorio.
 - [x] Usuarios de prueba de P01 (12/12, compartidos por todos los grupos): `usuario-1` y `usuario-2` (ciudadanos) e `inspector-2` (inspector); las claves están en su README de la rama `Parte-01`. `inspector-1` es del profesor: no se usa.
-- [ ] Comprobar el segundo `declaracion.resuelta` de P05 (`iban_no_verificado`) en el buzón de `usuario-1` cuando lo manden.
-- [ ] Capturas para EVIDENCIAS: `docker compose ps`, panel, ensayo del 11.
+- [x] Segundo `declaracion.resuelta` de P05 (`iban_no_verificado`) entregado a `usuario-1` (13/12, 19:22).
+- [ ] Capturas para EVIDENCIAS, una por hito (Lucía; tiene acceso SSH a la máquina desde el 13/12).
+- [x] Lista de comprobación antes de la ventana con nota (13/12, 20:05): todo sano, 0 errores 5xx, copias cada 5 min, logs con límite (5 × 20 MB), disco al 12 %; Docker no se actualiza solo y `containerd` no se reinicia en actualizaciones automáticas (`/etc/needrestart/conf.d/p02.conf`); conformidad remota 21/21; `docker kill` de una réplica: sonda 150/150 y `vigilar.sh` la levantó.
 - [ ] Rellenar «Ensayo del 11», «Ventana sin aviso» y «Día 18» en EVIDENCIAS.
 - [ ] Decidir `LIMITE_RPS`: el límite se cuenta por proceso (2 réplicas × 2 procesos ≈ 80 peticiones/s por usuario). Bajarlo a 5 o explicarlo en un ADR.
 - [ ] Commits de Lucía de sus partes.
@@ -132,3 +138,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 12/12 | `docs/prueba-con-hacienda` | Primera prueba real entre grupos: el `declaracion.resuelta` de P05 llegó al buzón de `usuario-1`. Con los usuarios reales de P01, 10/10: cada ciudadano solo ve su buzón (403 en el ajeno), el ciudadano no crea avisos ni ve la analítica, el inspector lo ve todo. Conformidad contra la máquina con token real: humo 6/6 y 21/21 |
 | 13/12 | `arreglo/rotacion-de-claves` | Preguntas de la ficha medidas en AWS (EVIDENCIAS): 2.000 avisos/min → 202 en 3 ms (p50 en el servidor), alta adelanta a 600 normales. Aparecieron 5 × 401 al rotar P01 su clave: arreglado (`auth.py`, punto 4) con prueba; pytest 96, conformidad 40/40, caos, ensayo 18/18, Docker 18/18. Desplegado (PR #2 → `fca82e0`) |
 | 13/12 | `docs/preguntas-desplegado` | Arreglo desplegado en AWS (`fca82e0`, sin cortes). Preguntas medidas otra vez: 2.000/2.000 con 202 (p50 3 ms en el servidor), sonda 100 %, el alta se entrega la 1.ª de 601 |
+| 13/12 | `docs/listo-para-nota` | Comprobación antes de la ventana con nota (ver tareas): `ciudad.json` del servidor al día, `containerd` protegido de reinicios automáticos, conformidad remota 21/21, réplica matada sin cortes. P04 probado de verdad (32 avisos) y segundo aviso de P05 recibido. EVIDENCIAS: S10 con caída de Identidad, sección «Preguntas del profesor». Insignia del CI. `preguntas_ficha.py` sin clave por defecto |
