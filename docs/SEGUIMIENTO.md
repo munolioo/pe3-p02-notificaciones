@@ -102,6 +102,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 - [ ] Rellenar «Ensayo del 11», «Ventana sin aviso» y «Día 18» en EVIDENCIAS.
 - [ ] Decidir `LIMITE_RPS`: el límite se cuenta por proceso (2 réplicas × 2 procesos ≈ 80 peticiones/s por usuario). Bajarlo a 5 o explicarlo en un ADR.
 - [ ] Commits de Lucía de sus partes.
+- [ ] Desplegar `mejora/nginx-salud` en AWS (PR `develop` → `main`; reinicia el balanceador una vez: ~1–2 s sin servicio).
 - [ ] Antes del 18 a las 9:00: PR `develop` → `main`, etiqueta `pe3-final`, PDF de las 20 diapositivas.
 
 ## Registro de cambios
@@ -139,3 +140,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 13/12 | `arreglo/rotacion-de-claves` | Preguntas de la ficha medidas en AWS (EVIDENCIAS): 2.000 avisos/min → 202 en 3 ms (p50 en el servidor), alta adelanta a 600 normales. Aparecieron 5 × 401 al rotar P01 su clave: arreglado (`auth.py`, punto 4) con prueba; pytest 96, conformidad 40/40, caos, ensayo 18/18, Docker 18/18. Desplegado (PR #2 → `fca82e0`) |
 | 13/12 | `docs/preguntas-desplegado` | Arreglo desplegado en AWS (`fca82e0`, sin cortes). Preguntas medidas otra vez: 2.000/2.000 con 202 (p50 3 ms en el servidor), sonda 100 %, el alta se entrega la 1.ª de 601 |
 | 13/12 | `docs/listo-para-nota` | Comprobación antes de la ventana con nota (ver tareas): `ciudad.json` del servidor al día, `containerd` protegido de reinicios automáticos, conformidad remota 21/21, réplica matada sin cortes. P04 probado de verdad (32 avisos) y segundo aviso de P05 recibido. EVIDENCIAS: S10 con caída de Identidad, sección «Preguntas del profesor». Insignia del CI. `preguntas_ficha.py` sin clave por defecto |
+| 14/12 | `mejora/nginx-salud` | Medido a raíz de la PR #39 de la clase (ADR-04): con +300 ms de latencia dentro de Docker, el plazo de conexión de 300 ms daba 503 a todo → 1 s. `/info` sin límite. `desplegar.sh` ahora aplica de verdad un `nginx.conf` nuevo (antes la recarga seguía con el viejo) reiniciando el balanceador tras `nginx -t`. Batería: humo, carga hasta 100 clientes (sonda 100 %), ataque 18/18, despliegue, stop/kill de réplica: todo bien |

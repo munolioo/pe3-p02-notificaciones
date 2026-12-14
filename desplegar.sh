@@ -9,9 +9,11 @@
 #    Si no lo consiguen en 2 minutos, las quita y deja las viejas: no se rompe nada.
 # 3. Para las viejas con SIGTERM (terminan lo que tienen entre manos) y recarga nginx en seguida: al
 #    recargar vuelve a preguntar al DNS y deja de intentar las IP viejas (si no, tardaría hasta 5 s,
-#    resolver valid=5s, y cada intento esperaría 300 ms). La recarga tampoco corta conexiones, y de paso
-#    aplica nginx.conf si ha cambiado.
+#    resolver valid=5s, y cada intento esperaría hasta 1 s). La recarga no corta conexiones.
 # 4. Recrea los trabajadores (no los mira la sonda; la cola está en la base de datos y no se pierde).
+# 5. Si nginx.conf ha cambiado, reinicia el balanceador (~1,5 s sin servicio, medido). La recarga NO basta:
+#    nginx.conf está montado como fichero suelto y «git pull» lo sustituye por otro, así que el contenedor
+#    sigue viendo el viejo hasta que se reinicia. Antes se comprueba con «nginx -t»: si falla, no se toca.
 set -eu
 cd "$(dirname "$0")"
 exec 9>/tmp/p02-despliegue.lock
@@ -38,4 +40,13 @@ docker compose exec -T lb nginx -s reload
 docker rm $viejas >/dev/null
 docker compose up -d --no-deps --no-recreate --scale api=2 api     # vuelve a 2 (las nuevas)
 docker compose up -d --no-deps trabajador
+
+if ! docker compose exec -T lb cat /etc/nginx/nginx.conf | cmp -s - nginx.conf; then
+  if docker run --rm --add-host api:127.0.0.1 -v "$PWD/nginx.conf:/etc/nginx/nginx.conf:ro" nginx:1.27-alpine nginx -t >/dev/null 2>&1; then
+    echo "nginx.conf ha cambiado: reinicio el balanceador (~1,5 s sin servicio)."
+    docker compose restart lb
+  else
+    echo "nginx.conf nuevo NO es válido (nginx -t): el balanceador sigue con el anterior." >&2
+  fi
+fi
 docker compose ps
