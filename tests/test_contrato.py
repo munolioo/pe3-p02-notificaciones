@@ -97,7 +97,7 @@ def test_autorizacion_por_objeto_403(cli):
 
 
 def test_evento_repetido_una_vez(cli):
-    ev = {"id": uuid.uuid4().hex, "tipo": "prueba", "origen": "test", "fecha": "2026-12-08T10:00:00Z", "datos": {}}
+    ev = {"id": uuid.uuid4().hex, "tipo": "prueba", "origen": "x", "fecha": "2026-12-08T10:00:00Z", "datos": {}}
     h = cab("servicio-x", "servicio")
     assert cli.post("/v1/eventos", json=ev, headers=h).json()["estado"] == "procesado"
     assert cli.post("/v1/eventos", json=ev, headers=h).json()["estado"] == "repetido"

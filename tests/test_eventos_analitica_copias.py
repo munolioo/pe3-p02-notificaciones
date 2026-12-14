@@ -11,6 +11,11 @@ SERV = cab("servicio-identidad", "servicio")
 INSPECTOR = cab("prof", "inspector")
 
 
+def de(origen):
+    """Token del servicio que manda el evento: el origen tiene que ser el suyo (regla común, PR #75)."""
+    return cab(f"servicio-{origen}", "servicio")
+
+
 def evento(tipo, datos, origen="identidad"):
     return {"id": uuid.uuid4().hex, "tipo": tipo, "origen": origen, "fecha": "2026-12-08T10:00:00Z", "datos": datos}
 
@@ -26,7 +31,7 @@ def test_cuatro_tipos_se_convierten_en_avisos(cli, cola_vacia):
              ("pago.rechazado", {"id": "p-1", "pagador": "eva", "importe_cent": 1250}, "pagos", "normal"),
              ("declaracion.resuelta", {"id": "d-9", "contribuyente": "leo", "resultado": "a devolver"}, "hacienda", "normal")]
     for tipo, datos, origen, _ in casos:
-        r = cli.post("/v1/eventos", json=evento(tipo, datos, origen), headers=SERV)
+        r = cli.post("/v1/eventos", json=evento(tipo, datos, origen), headers=de(origen))
         assert r.json() == {"estado": "procesado"}
     av = avisos()
     assert [(a["destinatario"], a["prioridad"], a["emisor"]) for a in av] == \
@@ -223,7 +228,7 @@ def test_acuerdo_p05_declaracion_resuelta(cli, cola_vacia):
     ev = evento("declaracion.resuelta", {"destinatario": "ciudadano-7", "declaracion": "dec-2026-42", "ejercicio": 2025,
                                          "resultado": "a_devolver", "importe_cent": 31250}, origen="hacienda")
     for _ in range(2):                                                  # el reintento de su outbox → 200
-        assert cli.post("/v1/eventos", json=ev, headers=SERV).status_code == 200
+        assert cli.post("/v1/eventos", json=ev, headers=de("hacienda")).status_code == 200
     av = avisos()
     assert len(av) == 1 and av[0]["destinatario"] == "ciudadano-7" and av[0]["prioridad"] == "normal"
     assert "dec-2026-42" in av[0]["texto"]
@@ -232,7 +237,7 @@ def test_acuerdo_p05_declaracion_resuelta(cli, cola_vacia):
 def test_acuerdo_p08_incidente_asignado(cli, cola_vacia):
     """Formato acordado con P08 (README, «Acuerdos con otros grupos»)."""
     ev = evento("incidente.asignado", {"llamante": "ciudadano-3", "incidente_id": "inc-0815"}, origen="emergencias")
-    assert cli.post("/v1/eventos", json=ev, headers=SERV).json() == {"estado": "procesado"}
+    assert cli.post("/v1/eventos", json=ev, headers=de("emergencias")).json() == {"estado": "procesado"}
     av = avisos()
     assert len(av) == 1 and av[0]["destinatario"] == "ciudadano-3" and av[0]["prioridad"] == "alta"
     assert "inc-0815" in av[0]["texto"]
@@ -251,7 +256,7 @@ def test_acuerdo_p05_iban_no_verificado(cli, cola_vacia):
     base = {"destinatario": "ciudadano-7", "contribuyente": "ciudadano-7", "declaracion": "dec-2026-42",
             "ejercicio": 2025, "resultado": "a_devolver", "importe_cent": 31250}
     for datos in (base, base | {"cobro_estado": "rechazado", "motivo": "iban_no_verificado"}, base | {"motivo": ["raro"]}):
-        assert cli.post("/v1/eventos", json=evento("declaracion.resuelta", datos, "hacienda"), headers=SERV).status_code == 200
+        assert cli.post("/v1/eventos", json=evento("declaracion.resuelta", datos, "hacienda"), headers=de("hacienda")).status_code == 200
     textos = [a["texto"] for a in avisos()]
     assert len(textos) == 3 and all("dec-2026-42" in t and len(t) <= 200 for t in textos)
     assert "no está verificada" in textos[1] and "no está verificada" not in textos[0] + textos[2]
@@ -273,9 +278,22 @@ def test_eventos_como_los_manda_el_repositorio_de_la_clase(cli, cola_vacia):
                  "ejercicio": 2025, "resultado": "a_pagar", "importe_cent": 1000})
     p01 = sobre("registro.creado", "identidad", {"id": "r-1", "dueno": "ciudadano-6"})
     for ev, esperado in ((p08, "procesado"), (p05, "procesado"), (p01, "procesado"), (p08, "repetido")):
-        r = cli.post("/v1/eventos", json=ev, headers=SERV | {"Idempotency-Key": ev["id"]})
+        r = cli.post("/v1/eventos", json=ev, headers=de(ev["origen"]) | {"Idempotency-Key": ev["id"]})
         assert (r.status_code, r.json()) == (200, {"estado": esperado})
     av = {a["destinatario"]: a for a in avisos()}
     assert set(av) == {"ciudadano-4", "ciudadano-5"}                   # registro.creado no genera aviso
     assert av["ciudadano-4"]["prioridad"] == "alta" and "inc-1" in av["ciudadano-4"]["texto"]
     assert av["ciudadano-5"]["emisor"] == "hacienda" and "d-1" in av["ciudadano-5"]["texto"]
+
+
+def test_origen_de_otro_servicio_403(cli, cola_vacia):
+    """Regla común de la clase (PR #75, 14/12): un servicio solo manda eventos con su propio nombre.
+    Si no, cualquiera con cuenta de servicio colaría un «incidente.asignado» (prioridad alta) como si fuera el 112."""
+    falso = evento("incidente.asignado", {"llamante": "ciudadano-3", "incidente_id": "inc-1"}, origen="emergencias")
+    r = cli.post("/v1/eventos", json=falso, headers=de("banco"))
+    assert r.status_code == 403 and r.json()["error"] == "origen_no_permitido"
+    assert avisos() == []
+    assert cli.post("/v1/eventos", json=falso, headers=de("emergencias")).json() == {"estado": "procesado"}
+    otro = evento("sesion.sospechosa", {"usuario": "ana"}, origen="identidad")
+    assert cli.post("/v1/eventos", json=otro, headers=INSPECTOR).status_code == 200   # el inspector, sí
+    assert cli.post("/v1/eventos", json=otro, headers=cab("ana")).status_code == 403  # un ciudadano, no (rol)
