@@ -11,12 +11,12 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | Grupo | Qué nos manda | Estado | Rama / commit |
 |---|---|---|---|
 | P01 Identidad | evento `sesion.sospechosa`; además emite y firma los tokens | ✅ acordado 11/12 | `acuerdo/p01-identidad`, `acuerdo/p01-tokens` |
-| P03 Pagos | `POST` y evento `pago.rechazado` | ⏳ sin respuesta | — |
+| P03 Pagos | `POST` y evento `pago.rechazado` | ⏳ sin respuesta. Su código (rama `e03/DEV-Branch`, 14/12) aún no publica: `saga/avisos.py` está en TODO y sus `datos` previstos solo llevan IBAN (sin usuario → no podemos avisar a nadie). También piensan mandarnos `pago.completado`/`pago.reembolsado`: los ignoramos con 200 | — |
 | P04 Banco | solo `POST` | ✅ acordado 11/12. **Probado de verdad 13/12**: 32 avisos reales de `servicio-banco` (depósitos y transferencias a `prueba-banco-1`/`-2`), los 32 entregados. Pendiente: ¿esos usuarios existen en Identidad? (si no, nadie puede leer su buzón) | `acuerdo/p04-banco` · `2db5560` |
 | P05 Hacienda | solo evento `declaracion.resuelta` (también con `motivo: "iban_no_verificado"`) | ✅ cerrado 11/12 (si añaden otro `motivo`, avisan antes con su texto). **Probado de verdad 12/12**: su `declaracion.resuelta` real llegó al buzón de `usuario-1` al primer intento. El segundo (IBAN no verificado) llegó el 13/12 a las 19:22 | `acuerdo/p05-p08` · `a05bcc5`, `acuerdo/p05-iban` |
 | P06 Hospital | `POST` | ⏳ sin respuesta | — |
 | P07 Aseguradora | nada (no tenemos relación) | — | — |
-| P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12 | `acuerdo/p05-p08` · `975f77d` |
+| P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12. **Bloqueado 14/12**: su código exige HTTPS para Notificaciones (`transporte.py`); con nuestra URL `http://` sus réplicas no arrancan. Sus `datos` (`incidente_id`, `gravedad` numérica, `llamante`, `prioridad`) son compatibles | `acuerdo/p05-p08` · `975f77d` |
 
 ## Repositorio de la clase (decidido el 12/12)
 
@@ -76,7 +76,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 5. La sonda: ¿solo `GET /salud/listo`? ¿Un 429 ahí cuenta como caída?
 6. ¿La conformidad usa valores concretos de `prioridad` y `canal`?
 7. `notificacion.enviada`/`fallida` no los consume ninguna ficha: ¿basta con no enviarlos (lo que hacemos por defecto)?
-8. Tocamos `app/main.py` en tres sitios (ADR-04): ¿penaliza o lo explicamos en la defensa?
+8. Tocamos `app/main.py` en cuatro sitios (ADR-04; el cuarto es el arreglo común del `origen`): ¿penaliza o lo explicamos en la defensa?
 9. ¿Se puede completar la sección «Día 18» de EVIDENCIAS después de la entrega de las 9:00?
 10. Su usuario de GitHub para invitarle.
 
@@ -141,3 +141,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 13/12 | `docs/preguntas-desplegado` | Arreglo desplegado en AWS (`fca82e0`, sin cortes). Preguntas medidas otra vez: 2.000/2.000 con 202 (p50 3 ms en el servidor), sonda 100 %, el alta se entrega la 1.ª de 601 |
 | 13/12 | `docs/listo-para-nota` | Comprobación antes de la ventana con nota (ver tareas): `ciudad.json` del servidor al día, `containerd` protegido de reinicios automáticos, conformidad remota 21/21, réplica matada sin cortes. P04 probado de verdad (32 avisos) y segundo aviso de P05 recibido. EVIDENCIAS: S10 con caída de Identidad, sección «Preguntas del profesor». Insignia del CI. `preguntas_ficha.py` sin clave por defecto |
 | 14/12 | `mejora/nginx-salud` | Medido a raíz de la PR #39 de la clase (ADR-04): con +300 ms de latencia dentro de Docker, el plazo de conexión de 300 ms daba 503 a todo → 1 s. `/info` sin límite. `desplegar.sh` ahora aplica de verdad un `nginx.conf` nuevo (antes la recarga seguía con el viejo) reiniciando el balanceador tras `nginx -t`. Batería: humo, carga hasta 100 clientes (sonda 100 %), ataque 18/18, despliegue, stop/kill de réplica: todo bien |
+| 14/12 | `compat/regla-origen` | Compatibilidad con la clase: `ciudad.json` del servidor al día (IP nueva de Pagos). Adoptados sus dos arreglos comunes: `origen` del evento = servicio del token (403) y tirar el token guardado ante un 401. Revisados P03 (aún sin publicar), P08 (exige HTTPS: bloqueado) y P01 (sin `sesion.sospechosa`). pytest 98, conformidad 41/41, ensayo 18/18, caos OK |

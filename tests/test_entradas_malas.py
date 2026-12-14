@@ -232,3 +232,22 @@ def test_token_de_servicio_caduca_segun_su_exp(monkeypatch, expira_en):
     monkeypatch.setattr(time, "time", lambda: exp - 30)       # a 30 s de caducar → pide otro
     cliente.token_servicio()
     assert len(pedidos) == 2
+
+
+def test_401_de_otro_servicio_tira_el_token_guardado(monkeypatch):
+    """Arreglo común de la clase (14/12): si Identidad se reinicia con otra clave, el token que guardamos deja
+    de valer y el destino responde 401. Antes lo seguíamos usando hasta que caducaba (15 min de 401)."""
+    import httpx
+    from app.comun import cliente
+
+    monkeypatch.setattr(cliente.config, "url_de", lambda s: "http://destino")
+    monkeypatch.setattr(cliente, "_token", {"valor": "viejo", "hasta": 9e12})
+    codigos = iter([401, 200])
+    monkeypatch.setattr(cliente._http, "request",
+                        lambda m, url, **k: httpx.Response(next(codigos), request=httpx.Request(m, url)))
+    pedidos = []
+    monkeypatch.setattr(cliente, "token_servicio",
+                        lambda: pedidos.append(1) or (cliente._token["valor"] or "nuevo"))
+    assert cliente.llamar("banco", "GET", "/x").status_code == 401
+    assert cliente._token["valor"] is None                    # el viejo, fuera
+    assert cliente.llamar("banco", "GET", "/x").status_code == 200

@@ -95,6 +95,10 @@ def llamar(servicio: str, metodo: str, ruta: str, json=None, clave: str | None =
             r = _http.request(metodo, base + ruta, json=json, headers=cab, timeout=plazo)
             if r.status_code >= 500 or r.status_code == 429:
                 raise httpx.HTTPStatusError("servidor", request=r.request, response=r)
+            if r.status_code == 401:
+                # P02 (arreglo común de la clase): el token guardado ya no vale (caducado o Identidad
+                # reiniciada con otra clave): la próxima llamada pide otro
+                _token["valor"] = None
             cc.exito()
             return r
         except httpx.HTTPError as e:

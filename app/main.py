@@ -1,5 +1,5 @@
 """Servicio de la ciudad. Lo común (salud, info, métricas, auditoría, eventos) está aquí y NO se toca
-(P02: salvo tres arreglos marcados con «P02», explicados en docs/ADR-04-hallazgos-ensayo.md);
+(P02: salvo los arreglos marcados con «P02», explicados en docs/ADR-04-hallazgos-ensayo.md);
 lo vuestro va en app/dominio.py (sustituid el ejemplo por los endpoints de vuestra ficha)."""
 import logging
 from datetime import datetime
@@ -107,6 +107,11 @@ def recibir_evento(evento: dict, u: dict = Depends(auth.con_rol("servicio", "ins
         raise HTTPException(400, {"error": "evento_no_valido", "detalle": "fecha: falta o no es ISO 8601"})
     if not isinstance(evento["datos"], dict):
         raise HTTPException(400, {"error": "evento_no_valido", "detalle": "datos: tiene que ser un objeto"})
+    # P02: el origen lo escribe quien envía: un servicio solo puede mandar eventos con su propio nombre.
+    # Es el arreglo común de la clase (PR #75, 14/12), igual que en su main.py: si no, cualquiera con cuenta
+    # de servicio podría hacerse pasar por el 112 y colar avisos de prioridad alta.
+    if u["rol"] == "servicio" and u["sub"] != f"servicio-{evento['origen']}":
+        raise HTTPException(403, {"error": "origen_no_permitido", "detalle": f"{u['sub']} no puede enviar como {evento['origen']}"})
     with db.transaccion() as c:
         if not eventos.registrar_recibido(c, evento):
             return {"estado": "repetido"}          # ya procesado: 200 sin repetir el efecto
