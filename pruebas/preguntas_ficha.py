@@ -1,11 +1,11 @@
-"""Las 3 preguntas de la ficha P02, medidas contra el despliegue REAL con tokens reales de Identidad (P01).
+"""Las 3 preguntas del profesor (Discord, 13/12), medidas contra el despliegue REAL con tokens reales de Identidad (P01).
     printf '%s' "$SERVICIO_CLAVE" | python -m pruebas.preguntas_ficha [http://16.16.148.126]
 1. 2.000 avisos en 60 s (33/s) con los trabajadores funcionando: códigos, latencia, cola y sonda.
 3. Prioridad con la cola llena: «docker compose pause trabajador» (por SSH; la API sigue atendiendo),
    600 normales + 1 alta, «unpause» y en qué posición se entregó el alta (lo lee inspector-2).
 (La 2, «como mucho una vez», la demuestra pruebas.caos: kill -9 del trabajador a mitad de lote.)
 Solo contra NUESTRA máquina: es carga sobre nosotros mismos, nunca sobre otro grupo.
-Variables: SSH_CLAVE (ruta de la clave SSH), INSPECTOR_CLAVE (la de inspector-2, en el README de P01)."""
+Variables: SSH_CLAVE (ruta de la clave SSH), INSPECTOR_CLAVE (la de inspector-2, en el README de P01; obligatoria, no se guarda en el repo)."""
 import os, subprocess, sys, threading, time, uuid
 import httpx
 
@@ -20,7 +20,7 @@ def token(u, k):
 
 
 SERV = {"Authorization": "Bearer " + token("servicio-notificaciones", sys.stdin.read())}
-INSP = {"Authorization": "Bearer " + token("inspector-2", os.environ.get("INSPECTOR_CLAVE", "por_privado"))}
+INSP = {"Authorization": "Bearer " + token("inspector-2", os.environ["INSPECTOR_CLAVE"])}
 cola = lambda: httpx.get(B + "/metricas/cola", timeout=5).json()
 
 

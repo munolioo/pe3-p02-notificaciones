@@ -7,11 +7,11 @@ Las pruebas se ejecutan con `python -m pytest -q` (unitarias) y `python -m prueb
 | Hito | Sesión | Qué hemos hecho | Commit / etiqueta | Prueba | Captura |
 |---|---|---|---|---|---|
 | Plazos, reintentos e idempotencia | S2, S7 | POST con `Idempotency-Key` (misma clave → mismo id, otro cuerpo → 409, sin clave → 400). El cliente de caos reintenta con la misma clave tras `kill -9` y no hay duplicados. Reintentos del proveedor con espera exponencial y jitter | `hito-P02-api` | `tests/test_contrato.py::test_idempotencia`, `tests/test_notificaciones.py::test_post_repetido_no_duplica`, `pruebas/caos.py` («un id distinto por petición lógica») | pendiente |
-| API según el contrato OpenAPI | S3, S4, S7 | 3 endpoints de la ficha + `/v1/analitica`, `/metricas/cola`, `/panel` (solo rutas nuevas). Errores `{error, detalle}` en todo, también en nginx. Sin estado en memoria | `hito-P02-api` | `tests/test_openapi.py`, `tests/test_contrato.py`, `pruebas/conformidad.py` (40/40) | pendiente |
+| API según el contrato OpenAPI | S3, S4, S7 | 3 endpoints de la ficha + `/v1/analitica`, `/metricas/cola`, `/panel` (solo rutas nuevas). Errores `{error, detalle}` en todo, también en nginx. Sin estado en memoria | `hito-P02-api` | `tests/test_openapi.py`, `tests/test_contrato.py`, `pruebas/conformidad.py` (41/41) | pendiente |
 | Concurrencia sin carreras | S5, S6 | `BEGIN IMMEDIATE` en el trabajador y en la API; 6 hilos-trabajador a la vez sobre 600 avisos (dentro de un proceso; entre procesos, `pruebas/caos.py` y `pruebas/ataque_docker.py`) → 600 en el buzón, 0 duplicados; 200 POST simultáneos → ni uno más ni uno menos. Cola de escritores por proceso (ADR-03) | `hito-P02-concurrencia` | `tests/test_trabajador.py::test_una_vez_aunque_dos_trabajadores_compitan`, `::test_post_concurrente_200_hilos` | pendiente |
 | Eventos con outbox, sin perder ni duplicar | S8 | `notificacion.enviada/fallida` en la MISMA transacción que la entrega (solo a quien lo pida: `EVENTOS_NOTIFICACION_A`; un 4xx se descarta); consumimos 4 tipos de evento, el id repetido se ignora. Con el receptor muerto durante la carga, llegan todos | `hito-P02-outbox` | `tests/test_eventos_analitica_copias.py`, `tests/test_trabajador.py::test_trabajador_publica_evento…`, `pruebas/caos.py` («outbox: todos los eventos al banco llegaron») | pendiente |
 | Datos: réplica o decisión CAP justificada | S9 | Copias en caliente cada 5 min a otro volumen, restauración probada; decisión CAP (A) y RPO de 5 min en `docs/ADR-01-datos-cap.md` | `hito-P02-datos` | `tests/test_eventos_analitica_copias.py::test_copia_y_restauracion` | pendiente |
-| Dos réplicas tras balanceador, límite 429, cortacircuitos, modo degradado | S10 | 2 réplicas + nginx (errores en JSON); la cola es el modo degradado (202 aunque el trabajador esté caído); carga por escalones | `hito-P02-despliegue` | `pruebas/conformidad.py` («réplica 1 muerta: 30/30», «trabajador muerto: la API sigue dando 202»), `pruebas/escalones.py` | pendiente |
+| Dos réplicas tras balanceador, límite 429, cortacircuitos, modo degradado | S10 | 2 réplicas + nginx (errores en JSON); la cola es el modo degradado (202 aunque el trabajador esté caído); carga por escalones. Caída de una dependencia: con Identidad caída, los tokens ya emitidos siguen valiendo (claves en caché y copia en disco, también si una réplica arranca con Identidad caída) | `hito-P02-despliegue` | `pruebas/conformidad.py` («réplica 1 muerta: 30/30», «trabajador muerto: la API sigue dando 202», caída de Identidad), `pruebas/escalones.py`, `docs/ADR-04-hallazgos-ensayo.md` | pendiente |
 | Arranque con una orden, salud y reinicio | S11 | `docker compose up -d --build`: api ×2, trabajador (healthcheck por latido), lb; `restart: unless-stopped`; `vigilar.sh` (cron) levanta lo que `docker kill` deja parado; `desplegar.sh` actualiza sin cortes; CI levanta el compose y pasa la prueba de humo | `hito-P02-despliegue` | `.github/workflows/ci.yml` (job `docker`), `pruebas/humo.py` | pendiente: `docker compose ps` en la máquina |
 | Analítica o cómputo por lotes | S12 | MapReduce por emisor y prioridad (combinador, partición crc32, p99 no combinable, escritura atómica) cada 5 min → `GET /v1/analitica` | `hito-P02-analitica` | `tests/test_eventos_analitica_copias.py::test_analitica_mapreduce`, `::test_mapreduce_combinador_y_particiones_dan_lo_mismo` | pendiente |
 | Métricas, registros y alertas | R4 | RED en `/metricas` (plantilla), registros JSON con id de petición, `/metricas/cola` y `/panel`; alerta «ALERTA cola» si cola > 1.000, alta esperando > 10 s o trabajador sin latido | `hito-P02-observabilidad` | `tests/test_notificaciones.py::test_alerta_espera_alta`, `::test_metricas_cola_y_panel` | pendiente: panel durante el ataque |
@@ -46,22 +46,24 @@ Detalle: `docs/ADR-04-hallazgos-ensayo.md`, segunda ronda.
 |---|---|---|---|
 | | | | |
 
-## Las tres preguntas de la ficha (13 de diciembre, en la máquina de AWS)
+## Preguntas del profesor (13 de diciembre, medidas en la máquina de AWS)
+
+Nos las hizo el profesor por Discord; salen de la ficha (reto, integridad y modo degradado), pero no están escritas así en ella.
 
 Medido contra `http://16.16.148.126` con tokens reales de Identidad (P01): `servicio-notificaciones` para
 enviar e `inspector-2` para leer. Script: `pruebas/preguntas_ficha.py` (se puede lanzar en la defensa).
 
 **1. Si llegan 2.000 avisos en un minuto, ¿la API sigue respondiendo 202 en milisegundos? ¿Dónde se acumulan?**
 
-Sí. 2.000 POST en 60 s (33/s, 8 conexiones):
+Sí. 2.000 POST en 60 s (33/s, 8 conexiones), dos veces: antes y después del arreglo de abajo.
 
-| Medida | Resultado |
-|---|---|
-| Respuestas | 1.995 × 202 y 5 × 401 (ver abajo; arreglado) |
-| Latencia **dentro del servidor** (registros de la API) | p50 **3 ms** · p95 5 ms · p99 **8 ms** · máx 198 ms |
-| Latencia vista desde el cliente (Madrid → Estocolmo) | p50 57 ms · p99 87 ms (casi todo es red) |
-| Sonda `/salud/listo` durante la prueba | 100 % (73 de 73) |
-| Cola máxima | 2 avisos: los 2 trabajadores vacían más deprisa de lo que llegan |
+| Medida | 13/12, versión `ef50643` | 13/12, versión `fca82e0` (con el arreglo) |
+|---|---|---|
+| Respuestas | 1.995 × 202 y 5 × 401 (ver abajo) | **2.000 × 202** |
+| Latencia **dentro del servidor** (registros de la API) | p50 3 ms · p95 5 ms · p99 8,3 ms · máx 198 ms | p50 **3 ms** · p95 4,2 ms · p99 **8,8 ms** · máx 223 ms |
+| Latencia vista desde el cliente (Madrid → Estocolmo) | p50 57 ms · p99 87 ms | p50 57 ms · p99 91 ms (casi todo es red) |
+| Sonda `/salud/listo` durante la prueba | 100 % (73 de 73) | 100 % (73 de 73) |
+| Cola máxima | 2 avisos | 2 avisos: los 2 trabajadores vacían más deprisa de lo que llegan |
 
 El POST solo hace **un INSERT** en la tabla `notificaciones` (SQLite en modo WAL, en el volumen `datos`) con
 `estado='en_cola'`, y responde 202: no espera a la entrega (`app/dominio.py`, `encolar`). Ahí se acumulan:
@@ -78,6 +80,8 @@ ráfagas del doble); por encima, 429 con `Retry-After` para que el emisor reinte
 («kid» nuevo al reiniciar) y, mientras un hilo traía la clave nueva, los demás comprobaban con la vieja.
 Arreglado el 13/12 (`app/comun/auth.py`, punto 4): ahora esperan a esa descarga. Prueba nueva:
 `test_rotacion_de_claves_con_peticiones_a_la_vez` (fallaba antes del arreglo con 401, pasa después).
+Ojo: la segunda medida sale limpia porque el arreglo está desplegado, pero en ella P01 **no** cambió de
+clave (mismo `kid` durante toda la prueba); lo que demuestra el arreglo es esa prueba automática.
 
 **2. ¿Cómo garantizáis que una notificación llega al buzón como mucho una vez si el trabajador cae a mitad?**
 
@@ -105,8 +109,8 @@ al mismo destinatario, `docker compose unpause trabajador`:
 
 | Medida | Resultado |
 |---|---|
-| Cola antes de reanudar | 601 (600 normales + 1 alta), todos aceptados con 202 |
-| Posición en la que se entregó el alta (lo lee `inspector-2` en el buzón) | **1 de 601** |
+| Cola antes de reanudar | 601 (600 normales + 1 alta), todos aceptados con 202 (igual en las dos versiones) |
+| Posición en la que se entregó el alta (lo lee `inspector-2` en el buzón) | **1 de 601** (las dos veces) |
 | Normales entregadas antes que el alta | **0** |
 | Cola vacía tras reanudar | 0,3 s |
 

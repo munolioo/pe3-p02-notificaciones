@@ -1,5 +1,7 @@
 # P02 · Notificaciones · Ciudad crítica · PE3 · Sistemas Distribuidos · UDIT
 
+[![CI](https://github.com/munolioo/pe3-p02-notificaciones/actions/workflows/ci.yml/badge.svg)](https://github.com/munolioo/pe3-p02-notificaciones/actions/workflows/ci.yml)
+
 Enviamos avisos (SMS, correo y push simulados) en nombre de los demás servicios de la ciudad.
 **Aceptamos rápido (202) y entregamos después**, de forma asíncrona y por prioridad: un aviso del 112 o de
 fraude adelanta a miles de avisos normales. Contrato: [`contrato/P02_notificaciones.openapi.yaml`](contrato/P02_notificaciones.openapi.yaml).
@@ -26,7 +28,7 @@ Sin Docker (Windows, PowerShell):
 
 ```powershell
 python -m venv .venv; .venv\Scripts\Activate.ps1; pip install -r requirements.txt
-python -m pytest -q                  # 96 pruebas unitarias, de contrato y de entradas incorrectas
+python -m pytest -q                  # 98 pruebas unitarias, de contrato y de entradas incorrectas
 python -m pruebas.conformidad        # 40 comprobaciones contra procesos reales (2 réplicas, trabajador, identidad)
 python -m pruebas.caos 2000          # prueba de caos propia: kill -9 durante la carga + invariantes
 python -m pruebas.escalones 10       # carga por escalones: dónde está el techo

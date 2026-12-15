@@ -58,7 +58,7 @@ reiniciada: 20/20 tokens aceptados; `down`/`up`: datos intactos; copia `integrit
 
 ## Por qué tocamos `app/main.py` (la plantilla dice «no se toca»)
 
-Lo sabemos y lo dejamos dicho aquí para que el profesor lo vea sin buscarlo. Son tres cambios, marcados con
+Lo sabemos y lo dejamos dicho aquí para que el profesor lo vea sin buscarlo. Son cuatro cambios, marcados con
 «P02» en el código, y cada uno corrige un fallo que medimos; ninguno cambia el contrato común:
 
 | Cambio | Fallo que corrige (con la plantilla tal cual) | Prueba |
@@ -66,6 +66,7 @@ Lo sabemos y lo dejamos dicho aquí para que el profesor lo vea sin buscarlo. So
 | Validar `id`, `tipo`, `origen` (texto de 1–200), `fecha` (ISO 8601, obligatoria en el contrato) y `datos` (objeto) en `/v1/eventos` | `id` lista → **500**; `id: null` → el repetido no se deduplicaba; sin `fecha` se aceptaba | `tests/test_entradas_malas.py` |
 | 404 y 405 con `{error, detalle}` | salían como `{"detail": …}`, fuera del contrato común | ídem |
 | `/salud/listo` y `/salud/vivo` como `async` | la sonda hacía cola detrás de los POST en el grupo de hilos | `pruebas/ensayo.py` (1) |
+| `origen` del evento = el servicio del token (403 `origen_no_permitido`; el inspector puede) | cualquiera con cuenta de servicio podía hacerse pasar por otro (p. ej. un `incidente.asignado` de prioridad alta como si fuera el 112). Es el arreglo común que la clase aprobó en su `main.py` (PR #75, 14/12): las líneas son las mismas | `tests/test_eventos_analitica_copias.py::test_origen_de_otro_servicio_403`, `pruebas/conformidad.py` |
 
 ## Revisión del 10/12 (auditoría independiente del código)
 
@@ -118,3 +119,49 @@ portátil (más CPU) no se veía. En la ciudad pasaría al reiniciarse una répl
 
 El trabajo `docker` del CI no había llegado a ejecutarse nunca: lo simulamos igual (copia limpia, `.env` del
 ejemplo) en WSL: `nginx -t`, arranque, humo, carga (sonda al 100 %) y ataque 18/18.
+
+## nginx: latencia, réplicas congeladas y cómo se aplica `nginx.conf` (14/12, ya con nota)
+
+Motivo: la PR #39 del `nginx.conf` común de la clase (límite propio para salud, plazo de 2 s). Nuestro
+`nginx.conf` ya dejaba `/salud` y `/metricas` sin límite desde el 10/12. Antes de copiar nada, lo medimos en
+WSL + Docker con una sonda cada 0,1 s (plazo de 2 s) y `tc netem` para meter latencia dentro de Docker.
+
+**Hallazgo 1 (grave, de antes):** con `proxy_connect_timeout 300ms`, si la red de Docker va 300 ms o más lenta
+(latencia en el balanceador o en las dos réplicas), nginx no conecta con ninguna y devuelve 503 a TODO.
+
+| Escenario | 300 ms (antes) | 1 s (ahora) |
+|---|---|---|
+| +600 ms en el balanceador | 23/23 fallos | 8/11 bien (~1,2 s; 3 pasan de los 2 s de nuestra sonda) |
+| +600 ms en las dos réplicas | según las conexiones abiertas: unas veces bien, otras todo 503 | 24/24 y 25/25 bien; los POST también (humo OK) |
+| +1.500 ms en las dos réplicas | todo 503 | todo 503 (fuera de alcance) |
+| `docker stop` / `docker kill` de una réplica | 0 fallos | 0 fallos (una respuesta tarda ~1 s) |
+| `desplegar.sh` (3–4 veces) | 0–1 fallos | 0–1 fallos |
+
+**Probado y descartado:** un plazo de lectura de 1 s solo para `/salud` e `/info`. Con una réplica congelada
+(`docker pause`) baja los fallos de 4–6 a 0, pero junto con lo anterior daba 503 al parar réplicas (1, 1, 0) y en
+los despliegues (8, 1, 5). Parar y matar réplicas está en las reglas; congelarlas, no.
+
+**Hallazgo 2:** `nginx -s reload` NO aplica un `nginx.conf` nuevo. Está montado como fichero suelto y `git pull`
+lo sustituye por otro, así que el contenedor sigue viendo el viejo (comprobado con `nginx -T`). El comentario de
+`desplegar.sh` decía lo contrario. Ahora `desplegar.sh` compara el fichero con el del contenedor y, si cambió,
+lo valida con `nginx -t` y reinicia el balanceador (corte medido: 0,6–2 s); si no es válido, no lo toca (probado).
+
+Batería final con el cambio: humo OK; carga de 5 a 100 clientes con la sonda al 100 %; `ataque_docker` 18/18;
+`desplegar.sh` sin fallos; `docker stop` y `docker kill` de una réplica sin fallos; pytest 96.
+
+También: `/info` sin límite por IP, como `/salud` (la sonda lo usa para el panel).
+
+## Compatibilidad con los arreglos comunes de la clase (14/12)
+
+Comparamos el código común del repositorio de la clase con la plantilla del profesor. Hay dos arreglos comunes
+y adoptamos los dos, con las mismas líneas:
+
+| Arreglo de la clase | Aquí | Prueba |
+|---|---|---|
+| `main.py`: un servicio solo manda eventos con su propio nombre en `origen` (403) | `app/main.py` (tabla de arriba) | `test_origen_de_otro_servicio_403`, conformidad 41/41 |
+| `cliente.py`: si un destino responde 401, se tira el token de servicio guardado | `app/comun/cliente.py` (hoy no llamamos a nadie con token, pero queda igual que el resto) | `test_401_de_otro_servicio_tira_el_token_guardado` (falla sin el arreglo) |
+
+Las cuentas de servicio de Identidad (`semilla.json` de P01) son `servicio-<nombre de ciudad.json>`, así que la
+regla encaja con todos. Hacienda, el único grupo que nos manda eventos de verdad, usa `origen: "hacienda"`.
+Tras el cambio: pytest 98, conformidad 41/41, ensayo 18/18, caos OK.
+

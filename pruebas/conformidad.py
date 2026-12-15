@@ -31,7 +31,7 @@ def es_error_json(r):
 def main():
     with Ciudad() as ciudad:
         lb = Balanceador()
-        T = {u: ciudad.token(u) for u in ("servicio-banco", "servicio-pagos", "ana", "luis", "inspector-1")}
+        T = {u: ciudad.token(u) for u in ("servicio-banco", "servicio-pagos", "servicio-identidad", "ana", "luis", "inspector-1")}
         H = lambda u, **x: {"Authorization": f"Bearer {T[u]}", **x}
         cuerpo = {"destinatario": "ana", "canal": "sms", "texto": "Tu pago se ha cobrado", "prioridad": "normal"}
 
@@ -95,8 +95,10 @@ def main():
         print("Eventos")
         ev = {"id": uuid.uuid4().hex, "tipo": "sesion.sospechosa", "origen": "identidad", "fecha": "2026-12-08T10:00:00Z",
               "datos": {"usuario": "luis"}}
-        e1 = lb.post("/v1/eventos", json=ev, headers=H("servicio-pagos")).json()
-        e2 = lb.post("/v1/eventos", json=ev, headers=H("servicio-pagos")).json()
+        falso = lb.post("/v1/eventos", json=ev, headers=H("servicio-pagos"))           # Pagos haciéndose pasar por Identidad
+        comprobar("evento con el origen de otro servicio → 403", falso.status_code == 403)
+        e1 = lb.post("/v1/eventos", json=ev, headers=H("servicio-identidad")).json()
+        e2 = lb.post("/v1/eventos", json=ev, headers=H("servicio-identidad")).json()
         comprobar("evento nuevo → procesado; repetido → repetido", (e1["estado"], e2["estado"]) == ("procesado", "repetido"))
         time.sleep(1.0)
         comprobar("el evento acabó en el buzón de luis (una vez)", lb.get("/v1/buzon/luis", headers=H("luis")).json()["total"] == 1)
