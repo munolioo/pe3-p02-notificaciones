@@ -14,7 +14,7 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | P03 Pagos | evento `pago.rechazado` | ✅ acordado 14/12 (Gonzalo): solo por evento; añaden un campo opcional con el `sub` del pagador (`pagador` o `destinatario`, ya los leemos); prioridad normal. Aún sin implementar (`saga/avisos.py` en TODO): sin ese campo el aviso se descarta. `pago.completado`/`pago.reembolsado` los ignoramos con 200 | — |
 | P04 Banco | solo `POST` | ✅ acordado 11/12. **Probado de verdad 13/12**: 32 avisos reales de `servicio-banco` (depósitos y transferencias a `prueba-banco-1`/`-2`), los 32 entregados. Pendiente: ¿esos usuarios existen en Identidad? (si no, nadie puede leer su buzón) | `acuerdo/p04-banco` · `2db5560` |
 | P05 Hacienda | solo evento `declaracion.resuelta` (también con `motivo: "iban_no_verificado"`) | ✅ cerrado 11/12 (si añaden otro `motivo`, avisan antes con su texto). **Probado de verdad 12/12**: su `declaracion.resuelta` real llegó al buzón de `usuario-1` al primer intento. El segundo (IBAN no verificado) llegó el 13/12 a las 19:22 | `acuerdo/p05-p08` · `a05bcc5`, `acuerdo/p05-iban` |
-| P06 Hospital | `POST` | ⏳ sin respuesta | — |
+| P06 Hospital | `POST` | ✅ acordado 15/12 (Andrea y Kevin): solo `POST /v1/notificaciones` (sin eventos) con token de `servicio-hospital` e `Idempotency-Key` `hospital-{id_ingreso}-ingreso` / `-alta`; `destinatario` = `sub` del paciente, canal `push`, prioridad normal. Les recordamos que `texto` es obligatorio (si no, 422). Pendiente su prueba con `usuario-1` | — |
 | P07 Aseguradora | nada (no tenemos relación) | — | — |
 | P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12. Bloqueado el 14/12 (exigían HTTPS); **resuelto 15/12**: acordado HTTP como la plantilla (se usa la URL de `ciudad.json`) y ya aceptan los dos. Su envío: `origen` = `emergencias` con el token de `servicio-emergencias` (cumple la regla común), `llamante` = `sub` del ciudadano. Prueba de dos envíos del mismo evento a `usuario-1` prevista el 16/12. Sus `datos` (`incidente_id`, `gravedad` numérica, `llamante`, `prioridad`) son compatibles | `acuerdo/p05-p08` · `975f77d` |
 
@@ -57,9 +57,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
   - ¿`prueba-banco-1`/`prueba-banco-2` existen en Identidad? Si usan `usuario-1`/`usuario-2`, el titular puede leer el aviso en su buzón.
   - ¿Han comprobado que repetir un movimiento con la misma `Idempotency-Key` les devuelve el mismo id?
 - ~~**P03 Pagos**~~ Contestado (14/12): `sub` del pagador en un campo opcional, solo evento, prioridad normal («fraude» era por los inicios de sesión sospechosos de P01).
-- **P06 Hospital**
-  - ¿El `paciente` que nos mandan es el `sub` de Identidad?
-  - ¿Por qué vía y con qué prioridad y canal?
+- ~~**P06 Hospital**~~ Contestado (15/12): `sub` de Identidad en `destinatario`, solo `POST`, prioridad normal, canal `push`.
 - **Todos los que mandan eventos:** el evento necesita `id`, `tipo`, `origen`, `fecha` (ISO 8601) y `datos`; sin `fecha` damos 400.
 
 ### Al profesor
@@ -140,3 +138,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 14/12 | `mejora/nginx-salud` | Medido a raíz de la PR #39 de la clase (ADR-04): con +300 ms de latencia dentro de Docker, el plazo de conexión de 300 ms daba 503 a todo → 1 s. `/info` sin límite. `desplegar.sh` ahora aplica de verdad un `nginx.conf` nuevo (antes la recarga seguía con el viejo) reiniciando el balanceador tras `nginx -t`. Batería: humo, carga hasta 100 clientes (sonda 100 %), ataque 18/18, despliegue, stop/kill de réplica: todo bien |
 | 14/12 | `compat/regla-origen` | Compatibilidad con la clase: `ciudad.json` del servidor al día (IP nueva de Pagos). Adoptados sus dos arreglos comunes: `origen` del evento = servicio del token (403) y tirar el token guardado ante un 401. Revisados P03 (aún sin publicar), P08 (exige HTTPS: bloqueado) y P01 (sin `sesion.sospechosa`). pytest 98, conformidad 41/41, ensayo 18/18, caos OK |
 | 15/12 | `docs/acuerdos-p03-p08` | Acuerdos: P03 (solo evento, `sub` del pagador en campo opcional, prioridad normal) y P08 (HTTP, como la plantilla; ya desbloqueado). `ciudad.json` del servidor igual al de la clase. Sin ataque del profesor visto hasta el 15/12 a las 14:46: 0 errores 5xx |
+| 15/12 | `docs/acuerdo-p06` | Acuerdo con P06 (Hospital): solo `POST /v1/notificaciones` con `Idempotency-Key` por ingreso y alta, `push`, prioridad normal; encaja sin cambiar código |
