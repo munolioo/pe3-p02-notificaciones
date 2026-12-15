@@ -11,12 +11,12 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | Grupo | Qué nos manda | Estado | Rama / commit |
 |---|---|---|---|
 | P01 Identidad | evento `sesion.sospechosa`; además emite y firma los tokens | ✅ acordado 11/12 | `acuerdo/p01-identidad`, `acuerdo/p01-tokens` |
-| P03 Pagos | `POST` y evento `pago.rechazado` | ⏳ sin respuesta. Su código (rama `e03/DEV-Branch`, 14/12) aún no publica: `saga/avisos.py` está en TODO y sus `datos` previstos solo llevan IBAN (sin usuario → no podemos avisar a nadie). También piensan mandarnos `pago.completado`/`pago.reembolsado`: los ignoramos con 200 | — |
+| P03 Pagos | evento `pago.rechazado` | ✅ acordado 14/12 (Gonzalo): solo por evento; añaden un campo opcional con el `sub` del pagador (`pagador` o `destinatario`, ya los leemos); prioridad normal. Aún sin implementar (`saga/avisos.py` en TODO): sin ese campo el aviso se descarta. `pago.completado`/`pago.reembolsado` los ignoramos con 200 | — |
 | P04 Banco | solo `POST` | ✅ acordado 11/12. **Probado de verdad 13/12**: 32 avisos reales de `servicio-banco` (depósitos y transferencias a `prueba-banco-1`/`-2`), los 32 entregados. Pendiente: ¿esos usuarios existen en Identidad? (si no, nadie puede leer su buzón) | `acuerdo/p04-banco` · `2db5560` |
 | P05 Hacienda | solo evento `declaracion.resuelta` (también con `motivo: "iban_no_verificado"`) | ✅ cerrado 11/12 (si añaden otro `motivo`, avisan antes con su texto). **Probado de verdad 12/12**: su `declaracion.resuelta` real llegó al buzón de `usuario-1` al primer intento. El segundo (IBAN no verificado) llegó el 13/12 a las 19:22 | `acuerdo/p05-p08` · `a05bcc5`, `acuerdo/p05-iban` |
 | P06 Hospital | `POST` | ⏳ sin respuesta | — |
 | P07 Aseguradora | nada (no tenemos relación) | — | — |
-| P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12. **Bloqueado 14/12**: su código exige HTTPS para Notificaciones (`transporte.py`); con nuestra URL `http://` sus réplicas no arrancan. Sus `datos` (`incidente_id`, `gravedad` numérica, `llamante`, `prioridad`) son compatibles | `acuerdo/p05-p08` · `975f77d` |
+| P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12. Bloqueado el 14/12 (exigían HTTPS); **resuelto 15/12**: acordado HTTP como la plantilla (se usa la URL de `ciudad.json`) y ya aceptan los dos. Su envío: `origen` = `emergencias` con el token de `servicio-emergencias` (cumple la regla común), `llamante` = `sub` del ciudadano. Prueba de dos envíos del mismo evento a `usuario-1` prevista el 16/12. Sus `datos` (`incidente_id`, `gravedad` numérica, `llamante`, `prioridad`) son compatibles | `acuerdo/p05-p08` · `975f77d` |
 
 ## Repositorio de la clase (decidido el 12/12)
 
@@ -56,10 +56,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 - **P04 Banco**
   - ¿`prueba-banco-1`/`prueba-banco-2` existen en Identidad? Si usan `usuario-1`/`usuario-2`, el titular puede leer el aviso en su buzón.
   - ¿Han comprobado que repetir un movimiento con la misma `Idempotency-Key` les devuelve el mismo id?
-- **P03 Pagos**
-  - En `pago.rechazado` solo tienen `pagador_iban`: ¿pueden mandar el `sub` del pagador en `datos.destinatario`? Si no, el aviso se descarta.
-  - ¿Avisan por las dos vías (`POST` y evento) del mismo pago? Proponemos solo el evento, para no duplicar.
-  - ¿Prioridad `normal` o `fraude` (alta)?
+- ~~**P03 Pagos**~~ Contestado (14/12): `sub` del pagador en un campo opcional, solo evento, prioridad normal («fraude» era por los inicios de sesión sospechosos de P01).
 - **P06 Hospital**
   - ¿El `paciente` que nos mandan es el `sub` de Identidad?
   - ¿Por qué vía y con qué prioridad y canal?
@@ -93,7 +90,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 - [x] `vigilar.sh` en el cron de la máquina (12/12): una réplica matada con `docker kill` vuelve sana en 15 s.
 - [x] Nuestra URL `http://16.16.148.126` en el `ciudad.json` de la clase (PR #44, 12/12). Hacienda ya nos llama.
 - [x] Nuestra IP en el `ciudad.json` de la clase (PR #44, ver arriba).
-- [x] En la máquina: `ciudad/ciudad.json` = el de la clase (actualizado el 13/12 a las 20:05, con banco y emergencias; solo usamos `identidad`). Si cambia, copiarlo otra vez; se lee al arrancar.
+- [x] En la máquina: `ciudad/ciudad.json` = el de la clase (actualizado el 13/12 a las 20:05 y el 14/12 con Pagos; comprobado igual el 15/12; solo usamos `identidad`). Si cambia, copiarlo otra vez; se lee al arrancar.
 - [ ] (Opcional) README en `app/src/02-Notificaciones/` del repositorio de la clase con el enlace a nuestro repositorio.
 - [x] Usuarios de prueba de P01 (12/12, compartidos por todos los grupos): `usuario-1` y `usuario-2` (ciudadanos) e `inspector-2` (inspector); las claves están en su README de la rama `Parte-01`. `inspector-1` es del profesor: no se usa.
 - [x] Segundo `declaracion.resuelta` de P05 (`iban_no_verificado`) entregado a `usuario-1` (13/12, 19:22).
@@ -142,3 +139,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 13/12 | `docs/listo-para-nota` | Comprobación antes de la ventana con nota (ver tareas): `ciudad.json` del servidor al día, `containerd` protegido de reinicios automáticos, conformidad remota 21/21, réplica matada sin cortes. P04 probado de verdad (32 avisos) y segundo aviso de P05 recibido. EVIDENCIAS: S10 con caída de Identidad, sección «Preguntas del profesor». Insignia del CI. `preguntas_ficha.py` sin clave por defecto |
 | 14/12 | `mejora/nginx-salud` | Medido a raíz de la PR #39 de la clase (ADR-04): con +300 ms de latencia dentro de Docker, el plazo de conexión de 300 ms daba 503 a todo → 1 s. `/info` sin límite. `desplegar.sh` ahora aplica de verdad un `nginx.conf` nuevo (antes la recarga seguía con el viejo) reiniciando el balanceador tras `nginx -t`. Batería: humo, carga hasta 100 clientes (sonda 100 %), ataque 18/18, despliegue, stop/kill de réplica: todo bien |
 | 14/12 | `compat/regla-origen` | Compatibilidad con la clase: `ciudad.json` del servidor al día (IP nueva de Pagos). Adoptados sus dos arreglos comunes: `origen` del evento = servicio del token (403) y tirar el token guardado ante un 401. Revisados P03 (aún sin publicar), P08 (exige HTTPS: bloqueado) y P01 (sin `sesion.sospechosa`). pytest 98, conformidad 41/41, ensayo 18/18, caos OK |
+| 15/12 | `docs/acuerdos-p03-p08` | Acuerdos: P03 (solo evento, `sub` del pagador en campo opcional, prioridad normal) y P08 (HTTP, como la plantilla; ya desbloqueado). `ciudad.json` del servidor igual al de la clase. Sin ataque del profesor visto hasta el 15/12 a las 14:46: 0 errores 5xx |
