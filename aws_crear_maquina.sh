@@ -43,7 +43,7 @@ for TIPO in t3.medium c7i-flex.large; do
   ID=""
 done
 if [ -z "$ID" ]; then
-  echo "== NO SE HA PODIDO CREAR LA MÁQUINA: copia todo lo de arriba y pásaselo a Claude"
+  echo "== NO SE HA PODIDO CREAR LA MÁQUINA: revisa los errores de arriba (cuota, tipo de máquina o región)"
 else
 echo "== Máquina $ID ($TIPO) creada; esperando a que arranque..."
 aws ec2 wait instance-running --instance-ids "$ID"
