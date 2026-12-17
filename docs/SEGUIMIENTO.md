@@ -79,7 +79,7 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 
 - [ ] Invitar al profesor al repositorio (falta su usuario de GitHub).
 - [x] CI en verde en GitHub Actions (12/12).
-- [ ] Poner la insignia del CI en el README.
+- [x] Poner la insignia del CI de `develop` en el README.
 - [ ] Proteger `main` y `develop` (Settings → Branches), si GitHub lo permite en un repo privado gratuito.
 - [x] Crear la máquina en AWS y desplegar (12/12): `http://16.16.148.126`, `c7i-flex.large`, `eu-north-1`. [`docs/DESPLIEGUE_AWS.md`](DESPLIEGUE_AWS.md).
 - [ ] Alerta de gasto en AWS Budgets (20 $).
@@ -92,7 +92,8 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 - [ ] (Opcional) README en `app/src/02-Notificaciones/` del repositorio de la clase con el enlace a nuestro repositorio.
 - [x] Usuarios de prueba de P01 (12/12, compartidos por todos los grupos): `usuario-1` y `usuario-2` (ciudadanos) e `inspector-2` (inspector); las claves están en su README de la rama `Parte-01`. `inspector-1` es del profesor: no se usa.
 - [ ] Comprobar el segundo `declaracion.resuelta` de P05 (`iban_no_verificado`) en el buzón de `usuario-1` cuando lo manden.
-- [ ] Capturas para EVIDENCIAS: `docker compose ps`, panel, ensayo del 11.
+- [x] Enlazar las capturas de R4 (panel público) y R5 (Actions en verde para `fbcdc11`).
+- [ ] Completar las dos capturas restantes de EVIDENCIAS, incluida la salida de `docker compose ps` en AWS (S11) y la consulta de analítica como inspector (S12).
 - [ ] Rellenar «Ensayo del 11», «Ventana sin aviso» y «Día 18» en EVIDENCIAS.
 - [ ] Decidir `LIMITE_RPS`: el límite se cuenta por proceso (2 réplicas × 2 procesos ≈ 80 peticiones/s por usuario). Bajarlo a 5 o explicarlo en un ADR.
 - [ ] Commits de Lucía de sus partes.
