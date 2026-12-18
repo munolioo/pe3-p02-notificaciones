@@ -42,9 +42,13 @@ Detalle: `docs/ADR-04-hallazgos-ensayo.md`, segunda ronda.
 
 ## Ensayo del 11 de diciembre
 
+El 11 no hubo ataque: el profesor estuvo en clase resolviendo dudas, sin sonda ni informe. Además, nuestro servicio aún no estaba publicado (en AWS desde el 12/12). Nos preparamos el día antes simulando lo que iba a hacer; esto es lo que encontramos y cambiamos:
+
 | Qué nos hizo el profesor | Qué vimos en el panel | Qué falló | Qué cambiamos (commit) |
 |---|---|---|---|
-| | | | |
+| Nada el 11 (sin ataque ni sonda). El 10/12 lo simulamos nosotros con `pruebas/ensayo.py`: conformidad, carga, Identidad caída y lenta, tokens con `kid` inventado, eventos mal formados y 50.000 filas | Tras los arreglos, 18/18 dos veces; sonda al 100 % con p99 de 24 ms | 13 fallos: 500 con eventos mal formados, 401 a todo si una réplica arrancaba con Identidad caída, todos los POST con 500 en SQLite < 3.42, outbox repetido en los 4 procesos de la API… | `9eb90bd` (detalle en `docs/ADR-04-hallazgos-ensayo.md`) |
+| El 10/12, con Docker de verdad (WSL): `pruebas/ataque_docker.py` (`docker kill`, `kill -9`, trabajadores, Identidad, `down`/`up`) y carga con la sonda aparte | 18/18 en tres rondas; sonda al 100 % con 50 clientes | `docker kill` no reinicia el contenedor; las réplicas cambian de IP al recrearlas; la sonda recibía 429 con carga desde su IP (7–10 % de disponibilidad) | `f2c0ea9`: dos trabajadores con turnos, `resolve` en nginx y `/salud` sin límite |
+| El 10/12, revisión contra el enunciado | — | La copia no terminaba con escrituras continuas; la auditoría mezclaba instantes distintos; `docker compose up -d --build` dejaba el servicio caído 3,2 s | `7bc576f` (copia en un paso), `91c33f7` (auditoría en una transacción, `desplegar.sh` y `vigilar.sh`) |
 
 ## Preguntas del profesor (13 de diciembre, medidas en la máquina de AWS)
 
