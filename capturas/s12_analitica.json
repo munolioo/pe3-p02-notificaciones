@@ -1,0 +1,71 @@
+﻿{
+    "generado":  1797536014.1780229,
+    "filas":  [
+                  {
+                      "emisor":  "hacienda",
+                      "prioridad":  "normal",
+                      "total":  5,
+                      "enviadas":  5,
+                      "fallidas":  0,
+                      "en_cola":  0,
+                      "espera_p50_s":  0.019,
+                      "espera_p99_s":  0.035,
+                      "generado":  1797536014.1780229
+                  },
+                  {
+                      "emisor":  "notificaciones",
+                      "prioridad":  "normal",
+                      "total":  1,
+                      "enviadas":  1,
+                      "fallidas":  0,
+                      "en_cola":  0,
+                      "espera_p50_s":  0.048,
+                      "espera_p99_s":  0.048,
+                      "generado":  1797536014.1780229
+                  },
+                  {
+                      "emisor":  "servicio-banco",
+                      "prioridad":  "normal",
+                      "total":  41,
+                      "enviadas":  41,
+                      "fallidas":  0,
+                      "en_cola":  0,
+                      "espera_p50_s":  0.022,
+                      "espera_p99_s":  0.048,
+                      "generado":  1797536014.1780229
+                  },
+                  {
+                      "emisor":  "servicio-hospital",
+                      "prioridad":  "normal",
+                      "total":  2,
+                      "enviadas":  2,
+                      "fallidas":  0,
+                      "en_cola":  0,
+                      "espera_p50_s":  0.016,
+                      "espera_p99_s":  0.016,
+                      "generado":  1797536014.1780229
+                  },
+                  {
+                      "emisor":  "servicio-notificaciones",
+                      "prioridad":  "alta",
+                      "total":  3,
+                      "enviadas":  3,
+                      "fallidas":  0,
+                      "en_cola":  0,
+                      "espera_p50_s":  1.34,
+                      "espera_p99_s":  1.342,
+                      "generado":  1797536014.1780229
+                  },
+                  {
+                      "emisor":  "servicio-notificaciones",
+                      "prioridad":  "normal",
+                      "total":  5755,
+                      "enviadas":  5755,
+                      "fallidas":  0,
+                      "en_cola":  0,
+                      "espera_p50_s":  0.029,
+                      "espera_p99_s":  19.161,
+                      "generado":  1797536014.1780229
+                  }
+              ]
+}

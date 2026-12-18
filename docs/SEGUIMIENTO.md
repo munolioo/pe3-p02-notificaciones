@@ -92,11 +92,11 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 - [ ] (Opcional) README en `app/src/02-Notificaciones/` del repositorio de la clase con el enlace a nuestro repositorio.
 - [x] Usuarios de prueba de P01 (12/12, compartidos por todos los grupos): `usuario-1` y `usuario-2` (ciudadanos) e `inspector-2` (inspector); las claves están en su README de la rama `Parte-01`. `inspector-1` es del profesor: no se usa.
 - [x] Segundo `declaracion.resuelta` de P05 (`iban_no_verificado`) entregado a `usuario-1` (13/12, 19:22).
-- [ ] Capturas para EVIDENCIAS, una por hito (Lucía; tiene acceso SSH a la máquina desde el 13/12).
+- [x] Capturas para EVIDENCIAS, una por hito (Lucía, 13/12 y 17/12; S11, S12 y R4 en AWS).
 - [x] Lista de comprobación antes de la ventana con nota (13/12, 20:05): todo sano, 0 errores 5xx, copias cada 5 min, logs con límite (5 × 20 MB), disco al 12 %; Docker no se actualiza solo y `containerd` no se reinicia en actualizaciones automáticas (`/etc/needrestart/conf.d/p02.conf`); conformidad remota 21/21; `docker kill` de una réplica: sonda 150/150 y `vigilar.sh` la levantó.
 - [ ] Rellenar «Ensayo del 11», «Ventana sin aviso» y «Día 18» en EVIDENCIAS.
 - [ ] Decidir `LIMITE_RPS`: el límite se cuenta por proceso (2 réplicas × 2 procesos ≈ 80 peticiones/s por usuario). Bajarlo a 5 o explicarlo en un ADR.
-- [ ] Commits de Lucía de sus partes.
+- [x] Commits de Lucía de sus partes (capturas y evidencias, 17/12).
 - [x] Desplegar `mejora/nginx-salud` y `compat/regla-origen` en AWS (PR #4 → `5190429`, 15/12 a las 15:27): 2 fallos de sonda en el reinicio del balanceador (~1,2 s), conformidad remota 22/22.
 - [ ] Antes del 18 a las 9:00: PR `develop` → `main`, etiqueta `pe3-final`, PDF de las 20 diapositivas.
 
@@ -142,3 +142,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 16/12 | `docs/despliegue-15-12` | Desplegada en AWS la versión `5190429` (nginx con plazo de conexión de 1 s, `nginx.conf` aplicado, regla de `origen`, token tirado tras un 401): sonda interna 119/121 (los 2 fallos, en el reinicio del balanceador), conformidad remota 22/22, sin 5xx. Hasta el 16/12 a las 17:58: 27 h sin reinicios ni errores 5xx; aún sin ataque del profesor ni envíos de otros grupos. P03 publica eventos de pago, pero todavía sin el `sub` del pagador |
 | 16/12 | `arreglo/mensaje-aws` | `aws_crear_maquina.sh`: si no se puede crear la máquina, el mensaje dice qué revisar (cuota, tipo de máquina o región) |
 | 17/12 | `docs/correccion-p06` | P06: si falta `texto` la API responde 400 (la plantilla convierte el 422 de FastAPI en 400), no 422 como se les dijo |
+| 18/12 | `docs/fusion-lucia` | Fusionada la rama de Lucía: las 10 capturas de los hitos enlazadas en EVIDENCIAS (S11, S12 y R4 tomadas en AWS el 17/12), todas en `capturas/`; fuera las capturas que no enlazaba nadie |
