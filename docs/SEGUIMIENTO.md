@@ -144,3 +144,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 17/12 | `docs/correccion-p06` | P06: si falta `texto` la API responde 400 (la plantilla convierte el 422 de FastAPI en 400), no 422 como se les dijo |
 | 18/12 | `docs/fusion-lucia` | Fusionada la rama de Lucía: las 10 capturas de los hitos enlazadas en EVIDENCIAS (S11, S12 y R4 tomadas en AWS el 17/12), todas en `capturas/`; fuera las capturas que no enlazaba nadie |
 | 18/12 | `docs/ensayo-11` | EVIDENCIAS: tabla del ensayo del 11 (no hubo ataque; lo que preparamos el 10/12 y lo que cambiamos) |
+| 18/12 | `docs/preguntas-18` | Las 3 preguntas del profesor repetidas el 18/12 con capturas: 1 y 3 contra AWS (`5190429`: 2.000 × 202, p99 de 11 ms en el servidor; el alta, la 1.ª de 601) y 2 con la prueba de caos local (2.000 avisos, 10/10). Corregido el límite real (50/s por IP en nginx), las cifras de escalones de la captura de S10 y el README (41 comprobaciones) |
