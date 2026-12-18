@@ -146,3 +146,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 18/12 | `docs/ensayo-11` | EVIDENCIAS: tabla del ensayo del 11 (no hubo ataque; lo que preparamos el 10/12 y lo que cambiamos) |
 | 18/12 | `docs/preguntas-18` | Las 3 preguntas del profesor repetidas el 18/12 con capturas: 1 y 3 contra AWS (`5190429`: 2.000 × 202, p99 de 11 ms en el servidor; el alta, la 1.ª de 601) y 2 con la prueba de caos local (2.000 avisos, 10/10). Corregido el límite real (50/s por IP en nginx), las cifras de escalones de la captura de S10 y el README (41 comprobaciones) |
 | 18/12 | `docs/ventana` | EVIDENCIAS: ventana sin aviso (no vimos ataque; 0 errores 5xx) y tabla de los ataques posibles con la prueba que demuestra cómo aguantamos |
+| 18/12 | `docs/capturas-r4-r5` | Capturas que pide el enunciado: panel durante un ataque de prueba (R4, `pruebas/demo_panel.py`), insignia de CI (R5) y caída de dependencias con conformidad 41/41 (S10) |
