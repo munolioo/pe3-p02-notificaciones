@@ -131,7 +131,18 @@ esperan menos (`espera_reintento`).
 
 | Cuándo (hora) | Qué nos hizo el profesor | Qué vimos en el panel | Qué falló | Qué cambiamos (commit) |
 |---|---|---|---|---|
-| | | | | |
+| 14/12 9:00 – 17/12 21:00 | No vimos ningún ataque en nuestros registros (nginx, API, `docker` y `vigilar.sh`) | Cola a 0, 0 errores 5xx; contenedores sin reinicios desde el despliegue del 15/12 | Nada | — (informe de la sonda no recibido) |
+
+Lo que podía hacernos (reglas 4 y 5) y cómo aguantamos, con la prueba que lo demuestra:
+
+| Ataque | Cómo aguanta | Prueba |
+|---|---|---|
+| Matar o parar una réplica | nginx reintenta en la otra (`proxy_next_upstream`); `vigilar.sh` la levanta en ≤ 10 s | `conformidad.py` «réplica 1 muerta: 30/30»; `ataque_docker.py` en el CI |
+| Matar los trabajadores | La API sigue dando 202 y la cola crece en disco; el otro trabajador o `vigilar.sh` la vacían | `conformidad.py` «trabajador muerto: la API sigue dando 202»; `caos.py` (`kill -9`, 10/10) |
+| Parar Identidad | Claves en memoria y copia en disco: los tokens ya emitidos siguen valiendo | `conformidad.py` «Identidad caída»; `test_arranque_en_frio_con_identidad_caida_usa_la_copia` |
+| Latencia | nginx espera 1 s para conectar; con Identidad lenta solo espera un hilo | `ensayo.py` (Identidad a 3 s); `test_cache_caducada_solo_espera_un_hilo`; medida con `tc netem` (ADR-04) |
+| Carga | Un INSERT por aviso; por encima del límite, 429 con `Retry-After` | Pregunta 1 (2.000 × 202, p99 de 11 ms); `conformidad.py` «ráfaga de 80 → 429» |
+| Entradas incorrectas | 400/401/403/409/413 en JSON, nunca 500 | `tests/test_entradas_malas.py`; `conformidad.py` (token falso o caducado → 401, otro cuerpo → 409, 70 KB → 413) |
 
 ## Día 18
 
