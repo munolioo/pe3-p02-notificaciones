@@ -21,7 +21,8 @@ Las capturas están en `capturas/`; cada una dice de qué prueba o entorno sale.
 
 - Caos con 2.000 avisos, `kill -9` de las 2 réplicas (por turnos), del trabajador y del receptor: 10/10 invariantes OK.
   0 inversiones de prioridad (unas 200 altas llegaron con cola; cambiando a mano el `ORDER BY` por FIFO, la misma prueba contó 2.951). Dos rondas seguidas.
-- Carga por escalones (80 % POST, 20 % buzón): ~375 peticiones/s con 5–10 clientes, p99 de 23–55 ms. Desde 40
+- Carga por escalones (80 % POST, 20 % buzón): ~375 peticiones/s con 5–10 clientes, p99 de 23–55 ms (portátil de Manu,
+  08/12). En el portátil de Lucía (la captura de S10): 334–342 peticiones/s con 5–10 clientes, p99 de 51–103 ms. Desde 40
   clientes, el generador de carga y el servicio se pisan la CPU del portátil y Windows reintenta conexiones TCP
   (p99 de 3 s en el cliente, ~0,5 s en el servidor): esa parte no es representativa.
 - Un trabajador solo: ~18.000 avisos entregados por segundo (`python -m pruebas.velocidad_trabajador 20000`).
@@ -59,15 +60,15 @@ enviar e `inspector-2` para leer. Script: `pruebas/preguntas_ficha.py` (se puede
 
 **1. Si llegan 2.000 avisos en un minuto, ¿la API sigue respondiendo 202 en milisegundos? ¿Dónde se acumulan?**
 
-Sí. 2.000 POST en 60 s (33/s, 8 conexiones), dos veces: antes y después del arreglo de abajo.
+Sí. 2.000 POST en 60 s (33/s, 8 conexiones), tres veces: dos el 13/12 (antes y después del arreglo de abajo) y otra el 18/12 con la versión desplegada hoy (06:32). [Captura del 18/12](capturas/preguntas_1_y_3_aws.png) (preguntas 1 y 3).
 
-| Medida | 13/12, versión `ef50643` | 13/12, versión `fca82e0` (con el arreglo) |
-|---|---|---|
-| Respuestas | 1.995 × 202 y 5 × 401 (ver abajo) | **2.000 × 202** |
-| Latencia **dentro del servidor** (registros de la API) | p50 3 ms · p95 5 ms · p99 8,3 ms · máx 198 ms | p50 **3 ms** · p95 4,2 ms · p99 **8,8 ms** · máx 223 ms |
-| Latencia vista desde el cliente (Madrid → Estocolmo) | p50 57 ms · p99 87 ms | p50 57 ms · p99 91 ms (casi todo es red) |
-| Sonda `/salud/listo` durante la prueba | 100 % (73 de 73) | 100 % (73 de 73) |
-| Cola máxima | 2 avisos | 2 avisos: los 2 trabajadores vacían más deprisa de lo que llegan |
+| Medida | 13/12, versión `ef50643` | 13/12, versión `fca82e0` (con el arreglo) | 18/12, versión `5190429` |
+|---|---|---|---|
+| Respuestas | 1.995 × 202 y 5 × 401 (ver abajo) | **2.000 × 202** | **2.000 × 202** |
+| Latencia **dentro del servidor** (registros de la API) | p50 3 ms · p95 5 ms · p99 8,3 ms · máx 198 ms | p50 **3 ms** · p95 4,2 ms · p99 **8,8 ms** · máx 223 ms | p50 **3 ms** · p95 4,9 ms · p99 **11 ms** · máx 154 ms |
+| Latencia vista desde el cliente (Madrid → Estocolmo) | p50 57 ms · p99 87 ms | p50 57 ms · p99 91 ms (casi todo es red) | p50 57 ms · p95 70 ms · p99 87 ms · máx 263 ms |
+| Sonda `/salud/listo` durante la prueba | 100 % (73 de 73) | 100 % (73 de 73) | 100 % (74 de 74) |
+| Cola máxima | 2 avisos | 2 avisos: los 2 trabajadores vacían más deprisa de lo que llegan | 2 avisos; vacía 0,3 s después del último POST |
 
 El POST solo hace **un INSERT** en la tabla `notificaciones` (SQLite en modo WAL, en el volumen `datos`) con
 `estado='en_cola'`, y responde 202: no espera a la entrega (`app/dominio.py`, `encolar`). Ahí se acumulan:
@@ -76,9 +77,9 @@ la vacían por lotes. Lo que se acumula se ve en `/metricas/cola` y en `/panel` 
 prioridad y cuánto lleva esperando el más antiguo). Con los trabajadores parados (pregunta 3) la API siguió
 dando 202 y se acumularon 601 en la tabla: la cola crece, la API no se frena.
 
-Límite: con un solo emisor caben unos 40 avisos/s (20/s por emisor en cada una de las 2 réplicas, con
-ráfagas del doble); por encima, 429 con `Retry-After` para que el emisor reintente con la misma clave.
-2.000 por minuto (33/s) cabe sin un solo 429.
+Límite: desde una misma IP, nginx deja pasar unos 50 avisos/s (ráfagas de hasta 100); además, la API limita
+cada emisor a 20/s en cada proceso (2 réplicas × 2 procesos). Por encima, 429 con `Retry-After` para que el
+emisor reintente con la misma clave. 2.000 por minuto (33/s) cabe sin un solo 429.
 
 *Las 5 respuestas 401* fueron las 5 primeras peticiones, a la vez: P01 había cambiado su clave de firma
 («kid» nuevo al reiniciar) y, mientras un hilo traía la clave nueva, los demás comprobaban con la vieja.
@@ -104,7 +105,10 @@ tampoco crea un segundo aviso.
 
 Prueba: `pruebas/caos.py` mata con `kill -9` al trabajador (y a las réplicas) en mitad de 1.500 avisos y
 comprueba «ningún aviso dos veces en el buzón», «en_buzon == entregadas» y «aceptadas = entregadas +
-fallidas + en_cola». Última ejecución: 13/12, todo OK.
+fallidas + en_cola». Última ejecución: 18/12, con 2.000 avisos: 10/10 comprobaciones OK, 1.960 en el buzón
+y 1.960 entregadas, ninguna repetida ([captura](capturas/pregunta_2_caos.png)). Además pasan las pruebas ([captura](capturas/pregunta_2_tests.png))
+`test_muerte_a_mitad_de_lote_no_entrega_nada` (el proceso muere en el 6.º aviso de un lote de 10: nada en el buzón y los 10 siguen en cola; la vuelta siguiente entrega los 10) y
+`test_una_vez_aunque_dos_trabajadores_compitan` (6 trabajadores a la vez sobre 600 avisos).
 
 **3. Enseñad que un aviso de prioridad alta adelanta a los normales con la cola llena.**
 
@@ -113,8 +117,8 @@ al mismo destinatario, `docker compose unpause trabajador`:
 
 | Medida | Resultado |
 |---|---|
-| Cola antes de reanudar | 601 (600 normales + 1 alta), todos aceptados con 202 (igual en las dos versiones) |
-| Posición en la que se entregó el alta (lo lee `inspector-2` en el buzón) | **1 de 601** (las dos veces) |
+| Cola antes de reanudar | 601 (600 normales + 1 alta), todos aceptados con 202 (igual las tres veces) |
+| Posición en la que se entregó el alta (lo lee `inspector-2` en el buzón) | **1 de 601** (las tres veces: dos el 13/12 y una el 18/12, [captura](capturas/preguntas_1_y_3_aws.png)) |
 | Normales entregadas antes que el alta | **0** |
 | Cola vacía tras reanudar | 0,3 s |
 
