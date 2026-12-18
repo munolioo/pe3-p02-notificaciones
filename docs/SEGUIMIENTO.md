@@ -143,3 +143,4 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 16/12 | `arreglo/mensaje-aws` | `aws_crear_maquina.sh`: si no se puede crear la máquina, el mensaje dice qué revisar (cuota, tipo de máquina o región) |
 | 17/12 | `docs/correccion-p06` | P06: si falta `texto` la API responde 400 (la plantilla convierte el 422 de FastAPI en 400), no 422 como se les dijo |
 | 18/12 | `docs/fusion-lucia` | Fusionada la rama de Lucía: las 10 capturas de los hitos enlazadas en EVIDENCIAS (S11, S12 y R4 tomadas en AWS el 17/12), todas en `capturas/`; fuera las capturas que no enlazaba nadie |
+| 18/12 | `docs/ensayo-11` | EVIDENCIAS: tabla del ensayo del 11 (no hubo ataque; lo que preparamos el 10/12 y lo que cambiamos) |
