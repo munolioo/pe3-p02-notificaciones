@@ -11,10 +11,10 @@ El detalle de cada acuerdo (campos, vía, prioridad) está en el README, secció
 | Grupo | Qué nos manda | Estado | Rama / commit |
 |---|---|---|---|
 | P01 Identidad | evento `sesion.sospechosa`; además emite y firma los tokens | ✅ acordado 11/12 | `acuerdo/p01-identidad`, `acuerdo/p01-tokens` |
-| P03 Pagos | evento `pago.rechazado` | ✅ acordado 14/12 (Gonzalo): solo por evento; añaden un campo opcional con el `sub` del pagador (`pagador` o `destinatario`, ya los leemos); prioridad normal. Aún sin implementar (`saga/avisos.py` en TODO): sin ese campo el aviso se descarta. `pago.completado`/`pago.reembolsado` los ignoramos con 200 | — |
+| P03 Pagos | evento `pago.rechazado` | ✅ acordado 14/12 (Gonzalo): solo por evento; añaden un campo opcional con el `sub` del pagador (`pagador` o `destinatario`, ya los leemos); prioridad normal. Su código ya publica (rama `e03/DEV-Branch`, 16/12; aún no en el `main` de la clase), pero **todavía sin el campo acordado**: solo `pagador_iban` → el aviso se descarta (200, «evento sin destinatario»). Pendiente recordárselo. `pago.completado`/`pago.reembolsado` los ignoramos con 200 | — |
 | P04 Banco | solo `POST` | ✅ acordado 11/12. **Probado de verdad 13/12**: 32 avisos reales de `servicio-banco` (depósitos y transferencias a `prueba-banco-1`/`-2`), los 32 entregados. Pendiente: ¿esos usuarios existen en Identidad? (si no, nadie puede leer su buzón) | `acuerdo/p04-banco` · `2db5560` |
 | P05 Hacienda | solo evento `declaracion.resuelta` (también con `motivo: "iban_no_verificado"`) | ✅ cerrado 11/12 (si añaden otro `motivo`, avisan antes con su texto). **Probado de verdad 12/12**: su `declaracion.resuelta` real llegó al buzón de `usuario-1` al primer intento. El segundo (IBAN no verificado) llegó el 13/12 a las 19:22 | `acuerdo/p05-p08` · `a05bcc5`, `acuerdo/p05-iban` |
-| P06 Hospital | `POST` | ✅ acordado 15/12 (Andrea y Kevin): solo `POST /v1/notificaciones` (sin eventos) con token de `servicio-hospital` e `Idempotency-Key` `hospital-{id_ingreso}-ingreso` / `-alta`; `destinatario` = `sub` del paciente, canal `push`, prioridad normal. Les recordamos que `texto` es obligatorio (si no, 422). Pendiente su prueba con `usuario-1` | — |
+| P06 Hospital | `POST` | ✅ acordado 15/12 (Andrea y Kevin): solo `POST /v1/notificaciones` (sin eventos) con token de `servicio-hospital` e `Idempotency-Key` `hospital-{id_ingreso}-ingreso` / `-alta`; `destinatario` = `sub` del paciente, canal `push`, prioridad normal. Les recordamos que `texto` es obligatorio: si falta, **400** `entrada_no_valida` (el 15/12 les dijimos 422 por error; corregido el 17/12). Pendiente su prueba con `usuario-1` | — |
 | P07 Aseguradora | nada (no tenemos relación) | — | — |
 | P08 Emergencias | evento `incidente.asignado` (y `POST` solo para avisos distintos) | ✅ acordado 11/12. Bloqueado el 14/12 (exigían HTTPS); **resuelto 15/12**: acordado HTTP como la plantilla (se usa la URL de `ciudad.json`) y ya aceptan los dos. Su envío: `origen` = `emergencias` con el token de `servicio-emergencias` (cumple la regla común), `llamante` = `sub` del ciudadano. Prueba de dos envíos del mismo evento a `usuario-1` prevista el 16/12. Sus `datos` (`incidente_id`, `gravedad` numérica, `llamante`, `prioridad`) son compatibles | `acuerdo/p05-p08` · `975f77d` |
 
@@ -92,12 +92,12 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 - [ ] (Opcional) README en `app/src/02-Notificaciones/` del repositorio de la clase con el enlace a nuestro repositorio.
 - [x] Usuarios de prueba de P01 (12/12, compartidos por todos los grupos): `usuario-1` y `usuario-2` (ciudadanos) e `inspector-2` (inspector); las claves están en su README de la rama `Parte-01`. `inspector-1` es del profesor: no se usa.
 - [x] Segundo `declaracion.resuelta` de P05 (`iban_no_verificado`) entregado a `usuario-1` (13/12, 19:22).
-- [ ] Capturas para EVIDENCIAS, una por hito (Lucía; tiene acceso SSH a la máquina desde el 13/12).
+- [x] Capturas para EVIDENCIAS, una por hito (Lucía, 13/12 y 17/12; S11, S12 y R4 en AWS).
 - [x] Lista de comprobación antes de la ventana con nota (13/12, 20:05): todo sano, 0 errores 5xx, copias cada 5 min, logs con límite (5 × 20 MB), disco al 12 %; Docker no se actualiza solo y `containerd` no se reinicia en actualizaciones automáticas (`/etc/needrestart/conf.d/p02.conf`); conformidad remota 21/21; `docker kill` de una réplica: sonda 150/150 y `vigilar.sh` la levantó.
 - [ ] Rellenar «Ensayo del 11», «Ventana sin aviso» y «Día 18» en EVIDENCIAS.
 - [ ] Decidir `LIMITE_RPS`: el límite se cuenta por proceso (2 réplicas × 2 procesos ≈ 80 peticiones/s por usuario). Bajarlo a 5 o explicarlo en un ADR.
-- [ ] Commits de Lucía de sus partes.
-- [ ] Desplegar `mejora/nginx-salud` en AWS (PR `develop` → `main`; reinicia el balanceador una vez: ~1–2 s sin servicio).
+- [x] Commits de Lucía de sus partes (capturas y evidencias, 17/12).
+- [x] Desplegar `mejora/nginx-salud` y `compat/regla-origen` en AWS (PR #4 → `5190429`, 15/12 a las 15:27): 2 fallos de sonda en el reinicio del balanceador (~1,2 s), conformidad remota 22/22.
 - [ ] Antes del 18 a las 9:00: PR `develop` → `main`, etiqueta `pe3-final`, PDF de las 20 diapositivas.
 
 ## Registro de cambios
@@ -139,3 +139,11 @@ Los números de equipo del repositorio no coinciden con los de las fichas:
 | 14/12 | `compat/regla-origen` | Compatibilidad con la clase: `ciudad.json` del servidor al día (IP nueva de Pagos). Adoptados sus dos arreglos comunes: `origen` del evento = servicio del token (403) y tirar el token guardado ante un 401. Revisados P03 (aún sin publicar), P08 (exige HTTPS: bloqueado) y P01 (sin `sesion.sospechosa`). pytest 98, conformidad 41/41, ensayo 18/18, caos OK |
 | 15/12 | `docs/acuerdos-p03-p08` | Acuerdos: P03 (solo evento, `sub` del pagador en campo opcional, prioridad normal) y P08 (HTTP, como la plantilla; ya desbloqueado). `ciudad.json` del servidor igual al de la clase. Sin ataque del profesor visto hasta el 15/12 a las 14:46: 0 errores 5xx |
 | 15/12 | `docs/acuerdo-p06` | Acuerdo con P06 (Hospital): solo `POST /v1/notificaciones` con `Idempotency-Key` por ingreso y alta, `push`, prioridad normal; encaja sin cambiar código |
+| 16/12 | `docs/despliegue-15-12` | Desplegada en AWS la versión `5190429` (nginx con plazo de conexión de 1 s, `nginx.conf` aplicado, regla de `origen`, token tirado tras un 401): sonda interna 119/121 (los 2 fallos, en el reinicio del balanceador), conformidad remota 22/22, sin 5xx. Hasta el 16/12 a las 17:58: 27 h sin reinicios ni errores 5xx; aún sin ataque del profesor ni envíos de otros grupos. P03 publica eventos de pago, pero todavía sin el `sub` del pagador |
+| 16/12 | `arreglo/mensaje-aws` | `aws_crear_maquina.sh`: si no se puede crear la máquina, el mensaje dice qué revisar (cuota, tipo de máquina o región) |
+| 17/12 | `docs/correccion-p06` | P06: si falta `texto` la API responde 400 (la plantilla convierte el 422 de FastAPI en 400), no 422 como se les dijo |
+| 18/12 | `docs/fusion-lucia` | Fusionada la rama de Lucía: las 10 capturas de los hitos enlazadas en EVIDENCIAS (S11, S12 y R4 tomadas en AWS el 17/12), todas en `capturas/`; fuera las capturas que no enlazaba nadie |
+| 18/12 | `docs/ensayo-11` | EVIDENCIAS: tabla del ensayo del 11 (no hubo ataque; lo que preparamos el 10/12 y lo que cambiamos) |
+| 18/12 | `docs/preguntas-18` | Las 3 preguntas del profesor repetidas el 18/12 con capturas: 1 y 3 contra AWS (`5190429`: 2.000 × 202, p99 de 11 ms en el servidor; el alta, la 1.ª de 601) y 2 con la prueba de caos local (2.000 avisos, 10/10). Corregido el límite real (50/s por IP en nginx), las cifras de escalones de la captura de S10 y el README (41 comprobaciones) |
+| 18/12 | `docs/ventana` | EVIDENCIAS: ventana sin aviso (no vimos ataque; 0 errores 5xx) y tabla de los ataques posibles con la prueba que demuestra cómo aguantamos |
+| 18/12 | `docs/capturas-r4-r5` | Capturas que pide el enunciado: panel durante un ataque de prueba (R4, `pruebas/demo_panel.py`), insignia de CI (R5) y caída de dependencias con conformidad 41/41 (S10) |
